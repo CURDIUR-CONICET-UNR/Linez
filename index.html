@@ -182,6 +182,10 @@
     <button id="tab-btn-listado" class="hidden tab-btn px-4 py-2 rounded-lg text-sm font-semibold border border-linez-ink/20" data-tab="listado" onclick="cambiarTab('listado', this)">Listado</button>
   </div>
 
+  <div id="buscador-usuario-container" class="hidden">
+    <input id="buscador-usuario" type="text" oninput="filtrarUsuarioGlobal()" placeholder="Buscar por nombre, provincia, departamento o localidad… (filtra el mapa y el listado)" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm bg-white">
+  </div>
+
   <!-- ---------- TAB: CARGAR ---------- -->
   <section id="panel-cargar" class="bg-white rounded-2xl border border-linez-ink/10 shadow-sm p-4 sm:p-6">
     <h3 class="font-display text-xl font-bold mb-1">Registro básico</h3>
@@ -221,7 +225,10 @@
       <div class="sm:col-span-2">
         <label class="text-xs font-semibold text-linez-ink/70">Foto representativa</label>
         <input id="carga-foto" type="file" accept="image/*" capture="environment" onchange="previsualizarFoto(event, 'carga-foto-preview')" class="w-full mt-1 text-sm">
-        <img id="carga-foto-preview" class="hidden mt-2 rounded-xl border border-linez-ink/20 max-h-48 object-cover">
+        <div id="carga-foto-preview-wrap" class="hidden mt-2 relative inline-block">
+          <img id="carga-foto-preview" class="rounded-xl border border-linez-ink/20 max-h-48 object-cover">
+          <button type="button" onclick="eliminarFotoCarga()" title="Quitar foto" class="absolute -top-2 -right-2 bg-red-600 hover:bg-red-700 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs shadow">✕</button>
+        </div>
       </div>
       <div class="sm:col-span-2">
         <label class="text-xs font-semibold text-linez-ink/70">Observaciones</label>
@@ -255,11 +262,10 @@
         <button onclick="exportarListadoExcel()" class="px-3 py-1.5 rounded-lg text-xs border border-linez-ink/20 hover:bg-linez-cream">Descargar Excel</button>
       </div>
     </div>
-    <input id="buscador-listado" type="text" oninput="renderListadoUsuario()" placeholder="Buscar por nombre, provincia, departamento o localidad…" class="w-full mb-3 border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
     <div class="overflow-x-auto">
       <table class="w-full text-xs sm:text-sm">
         <thead class="text-left text-linez-ink/60 border-b border-linez-ink/10">
-          <tr><th class="py-2 pr-3">ID</th><th class="py-2 pr-3">Categoría</th><th class="py-2 pr-3">Nombre</th><th class="py-2 pr-3">Usuario</th><th class="py-2 pr-3">Ficha</th></tr>
+          <tr><th class="py-2 pr-3">ID</th><th class="py-2 pr-3">Categoría</th><th class="py-2 pr-3">Nombre</th><th class="py-2 pr-3">Estado</th><th class="py-2 pr-3">Usuario</th><th class="py-2 pr-3">Ficha</th></tr>
         </thead>
         <tbody id="tabla-listado"></tbody>
       </table>
@@ -347,6 +353,15 @@
       <p id="estado-geocodificacion-ficha" class="text-[11px] text-linez-ink/50 -mt-1">Al mover el marcador, la dirección (y la provincia/departamento sugeridos para el registro avanzado) se actualizan automáticamente.</p>
       <textarea id="edit-observaciones" rows="2" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm" placeholder="Observaciones"></textarea>
       <input id="edit-foto" type="file" accept="image/*" class="w-full text-sm">
+      <div id="admin-estado-container" class="hidden">
+        <label class="text-xs font-semibold text-linez-ink/70 block mb-1">Estado de publicación (solo ADMIN)</label>
+        <select id="edit-estado" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+          <option value="Pendiente">Pendiente</option>
+          <option value="Aprobado">Aprobado</option>
+          <option value="Rechazado">Rechazado</option>
+        </select>
+        <p class="text-[11px] text-linez-ink/50 mt-1">Solo los registros en estado "Aprobado" se muestran en el Mapa Público.</p>
+      </div>
       <div class="flex flex-wrap gap-2 justify-between items-center">
         <button onclick="guardarEdicionBasica()" class="px-4 py-2 rounded-lg bg-linez-rust text-white text-sm font-semibold hover:bg-linez-rustDark">Guardar cambios</button>
         <button id="btn-abrir-avanzado" onclick="abrirFormularioAvanzado()" class="hidden px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Registro avanzado</button>
@@ -382,9 +397,9 @@
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">CUE</label><input id="av-cue" type="text" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"></div>
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">CUI</label><input id="av-cui" type="text" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"></div>
 
-      <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Provincia</label><select id="av-provincia" onchange="onProvinciaChange()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"><option value="">Seleccionar…</option></select></div>
-      <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Departamento</label><select id="av-departamento" onchange="onDepartamentoChange()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"><option value="">Seleccionar…</option></select></div>
-      <div class="sm:col-span-2"><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Localidad</label><select id="av-localidad" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"><option value="">Seleccionar…</option></select></div>
+      <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Provincia <span class="font-normal text-linez-ink/40">(automática)</span></label><input id="av-provincia" type="text" readonly class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 bg-linez-cream/60 text-linez-ink/70 cursor-not-allowed"></div>
+      <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Departamento <span class="font-normal text-linez-ink/40">(automático)</span></label><input id="av-departamento" type="text" readonly class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 bg-linez-cream/60 text-linez-ink/70 cursor-not-allowed"></div>
+      <div class="sm:col-span-2"><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Localidad <span class="font-normal text-linez-ink/40">(automática)</span></label><input id="av-localidad" type="text" readonly class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 bg-linez-cream/60 text-linez-ink/70 cursor-not-allowed"></div>
 
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Emplazamiento</label><select id="av-emplazamiento" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"><option value="">Seleccionar…</option></select></div>
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Tipo de edificio</label><select id="av-tipoEdificio" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"><option value="">Seleccionar…</option></select></div>
@@ -403,22 +418,22 @@
       <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-linez-ink/10 mt-1">
         <div>
           <label class="text-xs font-semibold text-linez-ink/70 block mb-1">Foto antigua <span class="font-normal text-linez-ink/40">(hasta 5)</span></label>
-          <input id="av-fotoAntigua" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event, 'av-fotoAntigua-preview')" class="w-full text-xs">
+          <input id="av-fotoAntigua" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event)" class="w-full text-xs">
           <div id="av-fotoAntigua-preview" class="flex flex-wrap gap-1.5 mt-1.5"></div>
         </div>
         <div>
           <label class="text-xs font-semibold text-linez-ink/70 block mb-1">Foto actual <span class="font-normal text-linez-ink/40">(hasta 5)</span></label>
-          <input id="av-fotoActual" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event, 'av-fotoActual-preview')" class="w-full text-xs">
+          <input id="av-fotoActual" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event)" class="w-full text-xs">
           <div id="av-fotoActual-preview" class="flex flex-wrap gap-1.5 mt-1.5"></div>
         </div>
         <div>
           <label class="text-xs font-semibold text-linez-ink/70 block mb-1">Plano antiguo <span class="font-normal text-linez-ink/40">(hasta 5)</span></label>
-          <input id="av-planoAntiguo" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event, 'av-planoAntiguo-preview')" class="w-full text-xs">
+          <input id="av-planoAntiguo" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event)" class="w-full text-xs">
           <div id="av-planoAntiguo-preview" class="flex flex-wrap gap-1.5 mt-1.5"></div>
         </div>
         <div>
           <label class="text-xs font-semibold text-linez-ink/70 block mb-1">Plano actual <span class="font-normal text-linez-ink/40">(hasta 5)</span></label>
-          <input id="av-planoActual" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event, 'av-planoActual-preview')" class="w-full text-xs">
+          <input id="av-planoActual" type="file" accept="image/*" multiple onchange="previsualizarMultiple(event)" class="w-full text-xs">
           <div id="av-planoActual-preview" class="flex flex-wrap gap-1.5 mt-1.5"></div>
         </div>
       </div>
@@ -471,10 +486,12 @@ let markerCarga, markerEditFicha;
 let capaMarkersPublico = [], capaMarkersMios = [];
 let fichaActual = null; // registro abierto en el modal
 let avanzadoArchivosNuevos = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] }; // imágenes nuevas (hasta 5 c/u) del registro avanzado
+let avanzadoImagenesExistentes = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] }; // imágenes ya guardadas (removibles con "✕")
 let geoSugeridoAvanzado = null; // { provincia, departamento } sugeridos por la última geocodificación en la ficha
 let filtroPublicoActivo = 'todas';
 let busquedaPublicaActiva = '';
 let filtroMiosActivo = 'todas';
+let busquedaUsuarioActiva = '';
 
 /* ---------------------------------------------------------------
    Arranque
@@ -532,7 +549,7 @@ function cargarDatos() {
       if (res.status !== 'success') throw new Error(res.message || 'Error al cargar datos');
       TODOS_LOS_REGISTROS = res.data || [];
       REFERENCIAS = res.referencias || REFERENCIAS;
-      document.getElementById('contador-publico').textContent = `${TODOS_LOS_REGISTROS.length} registros cargados`;
+      document.getElementById('contador-publico').textContent = `${registrosAprobados_().length} registros publicados`;
       renderPublicMap();
       renderTablaUltimosPublico();
       poblarSelectsAvanzado();
@@ -576,10 +593,17 @@ function inicializarMapaPublico() {
   agregarControlDeCapas_(mapPublico);
 }
 
+// Solo los registros en estado "Aprobado" se muestran en el Mapa Público
+// (Pendiente/Rechazado siguen visibles para su autor y para ADMIN en el
+// área de edición, pero no acá).
+function registrosAprobados_() {
+  return TODOS_LOS_REGISTROS.filter(r => r.estado === 'Aprobado');
+}
+
 function renderPublicMap() {
   capaMarkersPublico.forEach(m => mapPublico.removeLayer(m));
   capaMarkersPublico = [];
-  const registros = TODOS_LOS_REGISTROS.filter(r =>
+  const registros = registrosAprobados_().filter(r =>
     (filtroPublicoActivo === 'todas' || r.categoria === filtroPublicoActivo) &&
     coincideBusqueda_(r, busquedaPublicaActiva)
   );
@@ -619,15 +643,16 @@ function fechaOrden_(registro) {
   return isNaN(t) ? 0 : t;
 }
 
-// Planilla con los últimos 10 registros cargados o modificados (mapa público).
+// Planilla con los últimos 10 registros aprobados, cargados o modificados
+// (mapa público).
 function renderTablaUltimosPublico() {
   const tbody = document.getElementById('tabla-ultimos-publico');
   if (!tbody) return;
 
-  const ordenados = TODOS_LOS_REGISTROS.slice().sort((a, b) => fechaOrden_(b) - fechaOrden_(a)).slice(0, 10);
+  const ordenados = registrosAprobados_().slice().sort((a, b) => fechaOrden_(b) - fechaOrden_(a)).slice(0, 10);
 
   if (!ordenados.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="py-3 text-center text-linez-ink/40">Todavía no hay registros cargados.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" class="py-3 text-center text-linez-ink/40">Todavía no hay registros aprobados.</td></tr>';
     return;
   }
 
@@ -652,6 +677,7 @@ function abrirFicha(id, editable) {
   if (!registro) return;
   fichaActual = registro;
   geoSugeridoAvanzado = null; // se vuelve a completar si el usuario mueve el marcador
+  eliminarFotoBasicaMarcada = false;
 
   document.getElementById('ficha-id').textContent = registro.id;
   document.getElementById('ficha-titulo').textContent = registro.nombreReferencia || '(sin nombre)';
@@ -664,31 +690,37 @@ function abrirFicha(id, editable) {
   document.getElementById('ficha-coords').textContent = (isNaN(registro.lat) ? '-' : registro.lat.toFixed(6)) + ', ' + (isNaN(registro.lng) ? '-' : registro.lng.toFixed(6));
   document.getElementById('ficha-observaciones').textContent = registro.observaciones || '(sin observaciones)';
 
-  const fotoContainer = document.getElementById('ficha-foto-container');
-  fotoContainer.innerHTML = registro.foto
-    ? `<img src="${registro.foto}" class="w-full max-h-72 object-cover rounded-xl border border-linez-ink/10">`
-    : `<div class="w-full h-32 rounded-xl border border-dashed border-linez-ink/20 flex items-center justify-center text-xs text-linez-ink/40">Sin foto cargada</div>`;
-
+  renderFotoBasicaFicha_(editable);
   renderFichaAvanzado(registro.avanzado);
 
   const panelEdicion = document.getElementById('ficha-edicion-basica');
   panelEdicion.classList.toggle('hidden', !editable);
   const esEscuela = registro.categoria === 'Escuela Linez';
-  const puedeGestionAvanzada = editable && esEscuela && USUARIO_ACTUAL && (
-    USUARIO_ACTUAL.accessType === 'ADMIN' ||
-    (registro.usuario && registro.usuario.toLowerCase() === USUARIO_ACTUAL.usuario.toLowerCase())
-  );
+  const esPropietario = !!(registro.usuario && USUARIO_ACTUAL && registro.usuario.toLowerCase() === USUARIO_ACTUAL.usuario.toLowerCase());
+  const esAdmin = !!(USUARIO_ACTUAL && USUARIO_ACTUAL.accessType === 'ADMIN');
+
+  const puedeGestionAvanzada = editable && esEscuela && USUARIO_ACTUAL && (esAdmin || esPropietario);
   document.getElementById('btn-abrir-avanzado').classList.toggle('hidden', !puedeGestionAvanzada);
   if (editable && !esEscuela && USUARIO_ACTUAL) {
     document.getElementById('btn-abrir-avanzado').title = 'El registro avanzado solo está disponible para Escuela Linez.';
   }
-  document.getElementById('btn-baja-registro').classList.toggle('hidden', !(editable && USUARIO_ACTUAL && USUARIO_ACTUAL.accessType === 'ADMIN'));
+
+  // Dar de baja: el propio usuario que cargó el registro, o un ADMIN.
+  document.getElementById('btn-baja-registro').classList.toggle('hidden', !(editable && USUARIO_ACTUAL && (esAdmin || esPropietario)));
+
+  // Estado de publicación: solo lo ve y lo cambia un ADMIN.
+  const contEstado = document.getElementById('admin-estado-container');
+  contEstado.classList.toggle('hidden', !(editable && esAdmin));
+  if (editable && esAdmin) {
+    document.getElementById('edit-estado').value = registro.estado || 'Pendiente';
+  }
 
   if (editable) {
     document.getElementById('edit-nombre').value = registro.nombreReferencia || '';
     document.getElementById('edit-direccion').value = registro.direccion || '';
     document.getElementById('edit-observaciones').value = registro.observaciones || '';
     document.getElementById('edit-foto').value = '';
+    fotoEdicionBase64 = null;
   }
 
   document.getElementById('modal-ficha').classList.remove('hidden');
@@ -713,6 +745,36 @@ function abrirFicha(id, editable) {
       }
     }, 150);
   }
+}
+
+// Dibuja la foto principal de la ficha; si es editable, agrega un botón
+// "✕" en la esquina superior derecha para poder quitarla.
+let eliminarFotoBasicaMarcada = false;
+
+function renderFotoBasicaFicha_(editable) {
+  const cont = document.getElementById('ficha-foto-container');
+  if (fichaActual && fichaActual.foto) {
+    cont.innerHTML = `<div class="relative">
+      <img src="${fichaActual.foto}" class="w-full max-h-72 object-cover rounded-xl border border-linez-ink/10">
+      ${editable ? `<button type="button" onclick="marcarEliminarFotoBasica()" title="Quitar foto" class="no-print absolute top-2 right-2 bg-red-600 hover:bg-red-700 text-white rounded-full w-7 h-7 flex items-center justify-center text-sm shadow">✕</button>` : ''}
+    </div>`;
+  } else {
+    cont.innerHTML = `<div class="w-full h-32 rounded-xl border border-dashed border-linez-ink/20 flex items-center justify-center text-xs text-linez-ink/40">Sin foto cargada</div>`;
+  }
+}
+
+function marcarEliminarFotoBasica() {
+  eliminarFotoBasicaMarcada = true;
+  const cont = document.getElementById('ficha-foto-container');
+  cont.innerHTML = `<div class="w-full h-24 rounded-xl border border-dashed border-red-300 bg-red-50 flex flex-col items-center justify-center text-xs text-red-500 gap-1 no-print">
+    <span>La foto se eliminará al guardar los cambios.</span>
+    <button type="button" onclick="deshacerEliminarFotoBasica()" class="underline font-semibold">Deshacer</button>
+  </div>`;
+}
+
+function deshacerEliminarFotoBasica() {
+  eliminarFotoBasicaMarcada = false;
+  renderFotoBasicaFicha_(true);
 }
 
 function renderFichaAvanzado(av) {
@@ -999,8 +1061,15 @@ function previsualizarFoto(evento, idImg) {
     if (idImg === 'carga-foto-preview') fotoCargaBase64 = base64;
     const img = document.getElementById(idImg);
     img.src = base64;
-    img.classList.remove('hidden');
+    const wrap = document.getElementById(idImg + '-wrap');
+    if (wrap) wrap.classList.remove('hidden'); else img.classList.remove('hidden');
   });
+}
+
+function eliminarFotoCarga() {
+  fotoCargaBase64 = null;
+  document.getElementById('carga-foto').value = '';
+  document.getElementById('carga-foto-preview-wrap').classList.add('hidden');
 }
 
 function comprimirImagen(file, calidad = 0.7, maxAncho = 1200) {
@@ -1051,7 +1120,7 @@ function guardarRegistroBasico(evento) {
       if (res.status === 'success') {
         mostrarAlerta('Registro guardado correctamente (ID ' + res.id + ').');
         document.getElementById('form-carga').reset();
-        document.getElementById('carga-foto-preview').classList.add('hidden');
+        document.getElementById('carga-foto-preview-wrap').classList.add('hidden');
         fotoCargaBase64 = null;
         if (markerCarga) { mapCarga.removeLayer(markerCarga); markerCarga = null; }
         if (circuloPrecisionCarga) { mapCarga.removeLayer(circuloPrecisionCarga); circuloPrecisionCarga = null; }
@@ -1086,7 +1155,10 @@ function renderMiosMap() {
   if (!mapMios) return;
   capaMarkersMios.forEach(m => mapMios.removeLayer(m));
   capaMarkersMios = [];
-  const registros = registrosVisiblesParaUsuario().filter(r => filtroMiosActivo === 'todas' || r.categoria === filtroMiosActivo);
+  const registros = registrosVisiblesParaUsuario().filter(r =>
+    (filtroMiosActivo === 'todas' || r.categoria === filtroMiosActivo) &&
+    coincideBusqueda_(r, busquedaUsuarioActiva)
+  );
   registros.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
     const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
@@ -1102,6 +1174,15 @@ function filtrarMios(cat, btn) {
   renderMiosMap();
 }
 
+// Buscador compartido del área de usuario: filtra a la vez el mapa
+// ("Mapa") y la tabla ("Listado") por nombre, provincia, departamento o
+// localidad.
+function filtrarUsuarioGlobal() {
+  busquedaUsuarioActiva = normalizarTexto_(document.getElementById('buscador-usuario').value);
+  renderMiosMap();
+  renderListadoUsuario();
+}
+
 /* ---------------------------------------------------------------
    Tabs de la vista de edición
 --------------------------------------------------------------- */
@@ -1111,6 +1192,7 @@ function cambiarTab(tab, btn) {
   document.getElementById('panel-cargar').classList.toggle('hidden', tab !== 'cargar');
   document.getElementById('panel-mapa').classList.toggle('hidden', tab !== 'mapa');
   document.getElementById('panel-listado').classList.toggle('hidden', tab !== 'listado');
+  document.getElementById('buscador-usuario-container').classList.toggle('hidden', tab === 'cargar');
 
   if (tab === 'cargar') setTimeout(() => { inicializarMapaCarga(); mapCarga.invalidateSize(); }, 100);
   if (tab === 'mapa') setTimeout(() => { inicializarMapaMios(); mapMios.invalidateSize(); renderMiosMap(); }, 100);
@@ -1138,8 +1220,12 @@ function guardarEdicionBasica() {
     nombreReferencia: document.getElementById('edit-nombre').value,
     direccion: document.getElementById('edit-direccion').value,
     observaciones: document.getElementById('edit-observaciones').value,
-    fotoBase64: fotoEdicionBase64 || ''
+    fotoBase64: fotoEdicionBase64 || '',
+    eliminarFoto: eliminarFotoBasicaMarcada
   };
+  if (USUARIO_ACTUAL.accessType === 'ADMIN') {
+    payload.estado = document.getElementById('edit-estado').value;
+  }
   if (markerEditFicha) {
     payload.lat = markerEditFicha.getLatLng().lat;
     payload.lng = markerEditFicha.getLatLng().lng;
@@ -1189,27 +1275,80 @@ function poblarSelectsAvanzado() {
     select.innerHTML = '<option value="">Seleccionar…</option>' + valores.map(v => `<option value="${v}">${v}</option>`).join('');
     select.value = actual;
   });
-
-  const selectProvincia = document.getElementById('av-provincia');
-  const provincias = Object.keys(REFERENCIAS.ubicaciones || {}).sort();
-  selectProvincia.innerHTML = '<option value="">Provincia…</option>' + provincias.map(p => `<option value="${p}">${p}</option>`).join('');
 }
 
-function onProvinciaChange() {
-  const provincia = document.getElementById('av-provincia').value;
-  const selectDep = document.getElementById('av-departamento');
-  const selectLoc = document.getElementById('av-localidad');
-  const departamentos = provincia ? Object.keys(REFERENCIAS.ubicaciones[provincia] || {}).sort() : [];
-  selectDep.innerHTML = '<option value="">Departamento…</option>' + departamentos.map(d => `<option value="${d}">${d}</option>`).join('');
-  selectLoc.innerHTML = '<option value="">Localidad…</option>';
-}
+// Determina automáticamente provincia / departamento / localidad a partir
+// de las coordenadas del registro (geocodificación inversa) y los deja
+// fijados en los campos de solo lectura del formulario avanzado.
+async function actualizarUbicacionAutomaticaAvanzado_() {
+  if (!fichaActual) return;
+  const av = fichaActual.avanzado || {};
+  const avisoGeo = document.getElementById('av-geo-sugerencia');
+  const campoProvincia = document.getElementById('av-provincia');
+  const campoDepartamento = document.getElementById('av-departamento');
+  const campoLocalidad = document.getElementById('av-localidad');
 
-function onDepartamentoChange() {
-  const provincia = document.getElementById('av-provincia').value;
-  const departamento = document.getElementById('av-departamento').value;
-  const selectLoc = document.getElementById('av-localidad');
-  const localidades = (provincia && departamento) ? (REFERENCIAS.ubicaciones[provincia][departamento] || []).slice().sort() : [];
-  selectLoc.innerHTML = '<option value="">Localidad…</option>' + localidades.map(l => `<option value="${l}">${l}</option>`).join('');
+  // Si el marcador de la ficha está activo (se movió antes de guardar),
+  // usamos esa posición; si no, la posición guardada del registro.
+  let lat = fichaActual.lat, lng = fichaActual.lng;
+  if (markerEditFicha) {
+    const posicionActual = markerEditFicha.getLatLng();
+    lat = posicionActual.lat;
+    lng = posicionActual.lng;
+  }
+
+  campoProvincia.value = av.provincia || 'Calculando…';
+  campoDepartamento.value = av.departamento || 'Calculando…';
+  campoLocalidad.value = av.localidad || 'Calculando…';
+  avisoGeo.textContent = 'Determinando provincia, departamento y localidad a partir de las coordenadas del registro…';
+  avisoGeo.classList.remove('hidden');
+
+  if (isNaN(lat) || isNaN(lng)) {
+    campoProvincia.value = av.provincia || '';
+    campoDepartamento.value = av.departamento || '';
+    campoLocalidad.value = av.localidad || '';
+    avisoGeo.textContent = 'Este registro no tiene coordenadas válidas: no se puede determinar la ubicación automáticamente.';
+    return;
+  }
+
+  try {
+    await esperarLimiteNominatim();
+    const params = new URLSearchParams({ lat: String(lat), lon: String(lng), format: 'jsonv2', zoom: '14', addressdetails: '1' });
+    const respuesta = await fetch(`${NOMINATIM_BASE_URL}/reverse?${params.toString()}`, { headers: { 'Accept-Language': 'es-AR,es;q=0.9' } });
+    if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+    const resultado = await respuesta.json();
+    if (!resultado || resultado.error) throw new Error('SIN_DIRECCION');
+
+    const d = resultado.address || {};
+    const provinciaRaw = d.state || '';
+    const departamentoRaw = d.county || d.state_district || d.municipality || '';
+    const localidadRaw = d.city || d.town || d.village || d.municipality || d.city_district || '';
+
+    const provincias = Object.keys(REFERENCIAS.ubicaciones || {});
+    const provinciaFinal = buscarCoincidencia_(provinciaRaw, provincias) || provinciaRaw;
+
+    const departamentos = (provinciaFinal && REFERENCIAS.ubicaciones[provinciaFinal])
+      ? Object.keys(REFERENCIAS.ubicaciones[provinciaFinal]) : [];
+    const departamentoFinal = buscarCoincidencia_(departamentoRaw, departamentos) || departamentoRaw;
+
+    let localidades = [];
+    if (provinciaFinal && departamentoFinal && REFERENCIAS.ubicaciones[provinciaFinal]) {
+      localidades = REFERENCIAS.ubicaciones[provinciaFinal][departamentoFinal] || [];
+    }
+    const localidadFinal = buscarCoincidencia_(localidadRaw, localidades) || localidadRaw;
+
+    campoProvincia.value = provinciaFinal || '(no determinado)';
+    campoDepartamento.value = departamentoFinal || '(no determinado)';
+    campoLocalidad.value = localidadFinal || '(no determinado)';
+
+    geoSugeridoAvanzado = { provincia: provinciaFinal, departamento: departamentoFinal, localidad: localidadFinal };
+    avisoGeo.textContent = `Provincia, departamento y localidad determinados automáticamente a partir de las coordenadas del registro (${resultado.display_name}).`;
+  } catch (error) {
+    campoProvincia.value = av.provincia || '(no determinado)';
+    campoDepartamento.value = av.departamento || '(no determinado)';
+    campoLocalidad.value = av.localidad || '(no determinado)';
+    avisoGeo.textContent = 'No se pudo geocodificar automáticamente la ubicación; se muestran los últimos valores guardados.';
+  }
 }
 
 // Normaliza texto para comparar sin distinguir mayúsculas/acentos.
@@ -1241,39 +1380,9 @@ function abrirFormularioAvanzado() {
   document.getElementById('av-otrasFuentes').value = av.otrasFuentes || '';
   document.getElementById('av-informante').value = av.informante || '';
 
-  // Provincia / departamento: se respeta lo ya guardado; si no hay nada
-  // guardado todavía, se sugiere lo obtenido de la última geocodificación
-  // hecha al mover el marcador en la ficha.
-  const provinciasDisponibles = Object.keys(REFERENCIAS.ubicaciones || {});
-  let provinciaAUsar = av.provincia || '';
-  let departamentoAUsar = av.departamento || '';
-  let sugerido = false;
-
-  if (!provinciaAUsar && geoSugeridoAvanzado && geoSugeridoAvanzado.provincia) {
-    const coincidencia = buscarCoincidencia_(geoSugeridoAvanzado.provincia, provinciasDisponibles);
-    if (coincidencia) { provinciaAUsar = coincidencia; sugerido = true; }
-  }
-
-  document.getElementById('av-provincia').value = provinciaAUsar;
-  onProvinciaChange();
-
-  if (!departamentoAUsar && provinciaAUsar && geoSugeridoAvanzado && geoSugeridoAvanzado.departamento) {
-    const departamentosDisponibles = Object.keys((REFERENCIAS.ubicaciones[provinciaAUsar] || {}));
-    const coincidenciaDep = buscarCoincidencia_(geoSugeridoAvanzado.departamento, departamentosDisponibles);
-    if (coincidenciaDep) { departamentoAUsar = coincidenciaDep; sugerido = true; }
-  }
-
-  document.getElementById('av-departamento').value = departamentoAUsar;
-  onDepartamentoChange();
-  document.getElementById('av-localidad').value = av.localidad || '';
-
-  const avisoGeo = document.getElementById('av-geo-sugerencia');
-  if (sugerido) {
-    avisoGeo.textContent = `Provincia/departamento sugeridos automáticamente a partir de la última ubicación geocodificada (${geoSugeridoAvanzado.provincia}${geoSugeridoAvanzado.departamento ? ', ' + geoSugeridoAvanzado.departamento : ''}). Verificalos y elegí la localidad.`;
-    avisoGeo.classList.remove('hidden');
-  } else {
-    avisoGeo.classList.add('hidden');
-  }
+  // Provincia / departamento / localidad: se calculan automáticamente por
+  // geocodificación inversa de las coordenadas del registro (no editables).
+  actualizarUbicacionAutomaticaAvanzado_();
 
   document.getElementById('av-emplazamiento').value = av.emplazamiento || '';
   document.getElementById('av-tipoEdificio').value = av.tipoEdificio || '';
@@ -1281,35 +1390,73 @@ function abrirFormularioAvanzado() {
   document.getElementById('av-usoActual').value = av.usoActual || '';
   document.getElementById('av-categoriaUso').value = av.categoriaUso || '';
 
-  ['av-fotoAntigua', 'av-fotoActual', 'av-planoAntiguo', 'av-planoActual'].forEach(id => {
-    document.getElementById(id).value = '';
-    document.getElementById(id + '-preview').innerHTML = '';
+  ['fotoAntigua', 'fotoActual', 'planoAntiguo', 'planoActual'].forEach(campo => {
+    document.getElementById('av-' + campo).value = '';
   });
+  avanzadoImagenesExistentes = {
+    fotoAntigua: (av.fotoAntigua || []).slice(),
+    fotoActual: (av.fotoActual || []).slice(),
+    planoAntiguo: (av.planoAntiguo || []).slice(),
+    planoActual: (av.planoActual || []).slice()
+  };
   avanzadoArchivosNuevos = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] };
+  ['fotoAntigua', 'fotoActual', 'planoAntiguo', 'planoActual'].forEach(campo => renderPreviewAvanzado_(campo));
 
   document.getElementById('modal-avanzado').classList.remove('hidden');
 }
 
-// Guarda hasta 5 imágenes comprimidas (en base64) por campo, y muestra
-// una vista previa en miniatura de cada una.
-async function previsualizarMultiple(evento, idPreview) {
+// Dibuja las miniaturas de un campo de imágenes (existentes guardadas +
+// nuevas todavía sin subir), cada una con su botón "✕" para quitarla.
+function renderPreviewAvanzado_(campo) {
+  const contenedor = document.getElementById('av-' + campo + '-preview');
+  const existentes = avanzadoImagenesExistentes[campo].map((url, idx) => `
+    <div class="relative">
+      <img src="${url}" class="w-14 h-14 object-cover rounded-lg border border-linez-ink/20">
+      <button type="button" onclick="quitarImagenExistente('${campo}', ${idx})" title="Quitar" class="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] leading-none shadow">✕</button>
+    </div>`).join('');
+  const nuevas = avanzadoArchivosNuevos[campo].map((b64, idx) => `
+    <div class="relative">
+      <img src="${b64}" class="w-14 h-14 object-cover rounded-lg border border-linez-rust/50">
+      <button type="button" onclick="quitarImagenNueva('${campo}', ${idx})" title="Quitar" class="absolute -top-1.5 -right-1.5 bg-red-600 hover:bg-red-700 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] leading-none shadow">✕</button>
+    </div>`).join('');
+
+  contenedor.innerHTML = (existentes + nuevas) || '<span class="text-[11px] text-linez-ink/40">Sin imágenes</span>';
+}
+
+function quitarImagenExistente(campo, idx) {
+  avanzadoImagenesExistentes[campo].splice(idx, 1);
+  renderPreviewAvanzado_(campo);
+}
+
+function quitarImagenNueva(campo, idx) {
+  avanzadoArchivosNuevos[campo].splice(idx, 1);
+  renderPreviewAvanzado_(campo);
+}
+
+// Agrega hasta completar 5 imágenes por campo (entre las ya existentes y
+// las nuevas todavía no subidas), comprimidas en base64.
+async function previsualizarMultiple(evento) {
   const input = evento.target;
   const campo = input.id.replace('av-', ''); // fotoAntigua | fotoActual | planoAntiguo | planoActual
   let archivos = Array.from(input.files || []);
 
-  if (archivos.length > 5) {
-    mostrarAlerta('Podés cargar hasta 5 imágenes por campo. Se tomarán las primeras 5 seleccionadas.');
-    archivos = archivos.slice(0, 5);
+  const totalActual = avanzadoImagenesExistentes[campo].length + avanzadoArchivosNuevos[campo].length;
+  const espacioDisponible = Math.max(0, 5 - totalActual);
+
+  if (!espacioDisponible) {
+    mostrarAlerta('Este campo ya tiene 5 imágenes (el máximo permitido). Quitá alguna para poder agregar otra.');
+    input.value = '';
+    return;
+  }
+  if (archivos.length > espacioDisponible) {
+    mostrarAlerta(`Ya hay ${totalActual} imagen(es) en este campo. Se agregarán ${espacioDisponible} de las seleccionadas (máximo 5 en total).`);
+    archivos = archivos.slice(0, espacioDisponible);
   }
 
-  const contenedor = document.getElementById(idPreview);
-  contenedor.innerHTML = '<span class="text-[11px] text-linez-ink/40">Procesando imágenes…</span>';
-
-  const base64s = await Promise.all(archivos.map(f => comprimirImagen(f)));
-  avanzadoArchivosNuevos[campo] = base64s;
-
-  contenedor.innerHTML = base64s.map(b => `<img src="${b}" class="w-12 h-12 object-cover rounded-lg border border-linez-ink/20">`).join('')
-    || '<span class="text-[11px] text-linez-ink/40">Sin imágenes nuevas</span>';
+  const nuevas = await Promise.all(archivos.map(f => comprimirImagen(f)));
+  avanzadoArchivosNuevos[campo] = avanzadoArchivosNuevos[campo].concat(nuevas);
+  renderPreviewAvanzado_(campo);
+  input.value = ''; // permite volver a elegir más archivos después
 }
 
 function cerrarFormularioAvanzado() {
@@ -1347,14 +1494,13 @@ async function guardarRegistroAvanzado(evento) {
     informante: document.getElementById('av-informante').value
   };
 
-  const av = fichaActual.avanzado || {};
-  payload.fotoAntiguaUrlActual = (av.fotoAntigua || []).join(', ');
-  payload.fotoActualUrlActual = (av.fotoActual || []).join(', ');
-  payload.planoAntiguoUrlActual = (av.planoAntiguo || []).join(', ');
-  payload.planoActualUrlActual = (av.planoActual || []).join(', ');
+  // El servidor combina lo que quedó de las existentes (después de quitar
+  // las que se borraron con "✕") con las imágenes nuevas subidas, hasta 5.
+  payload.fotoAntiguaUrlActual = avanzadoImagenesExistentes.fotoAntigua.join(', ');
+  payload.fotoActualUrlActual = avanzadoImagenesExistentes.fotoActual.join(', ');
+  payload.planoAntiguoUrlActual = avanzadoImagenesExistentes.planoAntiguo.join(', ');
+  payload.planoActualUrlActual = avanzadoImagenesExistentes.planoActual.join(', ');
 
-  // Si se seleccionaron imágenes nuevas para un campo, reemplazan a las
-  // anteriores (hasta 5 por campo); si no, se conserva lo que ya había.
   if (avanzadoArchivosNuevos.fotoAntigua.length) payload.fotoAntiguaBase64Lista = avanzadoArchivosNuevos.fotoAntigua;
   if (avanzadoArchivosNuevos.fotoActual.length) payload.fotoActualBase64Lista = avanzadoArchivosNuevos.fotoActual;
   if (avanzadoArchivosNuevos.planoAntiguo.length) payload.planoAntiguoBase64Lista = avanzadoArchivosNuevos.planoAntiguo;
@@ -1381,28 +1527,33 @@ async function guardarRegistroAvanzado(evento) {
 function renderListadoUsuario() {
   if (!USUARIO_ACTUAL) return;
   const tbody = document.getElementById('tabla-listado');
-  const termino = normalizarTexto_(document.getElementById('buscador-listado').value);
-  const registros = registrosVisiblesParaUsuario().filter(r => coincideBusqueda_(r, termino));
+  const registros = registrosVisiblesParaUsuario().filter(r => coincideBusqueda_(r, busquedaUsuarioActiva));
 
   if (!registros.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="py-3 text-center text-linez-ink/40">Sin registros para mostrar.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="py-3 text-center text-linez-ink/40">Sin registros para mostrar.</td></tr>';
     return;
   }
+
+  const claseEstado = {
+    Aprobado: 'bg-linez-rail/15 text-linez-railDark',
+    Rechazado: 'bg-red-100 text-red-700',
+    Pendiente: 'bg-amber-100 text-amber-700'
+  };
 
   tbody.innerHTML = registros.map(r => `
     <tr class="border-b border-linez-ink/5">
       <td class="py-2 pr-3">${r.id}</td>
       <td class="py-2 pr-3">${r.categoria || '-'}</td>
       <td class="py-2 pr-3">${r.nombreReferencia || '-'}</td>
+      <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${claseEstado[r.estado] || 'bg-linez-ink/10 text-linez-ink/60'}">${r.estado || 'Pendiente'}</span></td>
       <td class="py-2 pr-3">${r.usuario || '-'}</td>
       <td class="py-2 pr-3"><button onclick="abrirFicha('${r.id}', true)" class="text-linez-rust font-semibold hover:underline">Ver / editar</button></td>
     </tr>`).join('');
 }
 
 function filasParaExportar() {
-  const termino = normalizarTexto_((document.getElementById('buscador-listado') || {}).value || '');
-  return registrosVisiblesParaUsuario().filter(r => coincideBusqueda_(r, termino)).map(r => ({
-    ID: r.id, Categoria: r.categoria, Nombre: r.nombreReferencia, Direccion: r.direccion,
+  return registrosVisiblesParaUsuario().filter(r => coincideBusqueda_(r, busquedaUsuarioActiva)).map(r => ({
+    ID: r.id, Categoria: r.categoria, Nombre: r.nombreReferencia, Estado: r.estado, Direccion: r.direccion,
     Lat: r.lat, Long: r.lng, Observaciones: r.observaciones, Usuario: r.usuario
   }));
 }
