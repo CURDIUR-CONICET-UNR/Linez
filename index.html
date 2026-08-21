@@ -728,6 +728,21 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
 </div>
 
 
+<div id="modal-aprobar-al-cerrar" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-[1110] p-4">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-5">
+    <h3 class="font-display text-lg font-bold text-linez-ink mb-2">¿Aprobar este registro?</h3>
+    <p id="aprobar-al-cerrar-texto" class="text-sm text-linez-ink/70 mb-4"></p>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button type="button" id="btn-mantener-estado-cierre" onclick="mantenerEstadoYCerrar_()" class="px-4 py-2 rounded-lg border border-linez-ink/20 text-sm">
+        Mantener estado
+      </button>
+      <button type="button" id="btn-aprobar-cierre" onclick="aprobarYCerrar_()" class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">
+        Aprobar
+      </button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-cambios-pendientes" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-[1100] p-4">
   <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg p-5">
     <h3 class="font-display text-lg font-bold mb-2">¿Quiere guardar los cambios?</h3>
@@ -781,6 +796,9 @@ let estadoInicialPublicacion = '';
 let snapshotBasicoInicial = '';
 let snapshotAvanzadoInicial = '';
 let snapshotCargaInicial = '';
+let cambiosGuardadosBasicoAdmin_ = false;
+let cambiosGuardadosAvanzadoAdmin_ = false;
+let cierreAprobacionPendiente_ = null;
 
 
 /* ---------------------------------------------------------------
@@ -1198,7 +1216,7 @@ function abrirFicha(id, editable) {
   renderFotoBasicaFicha_();
   renderFichaAvanzado(registro.avanzado);
 
-  cerrarEdicionBasica();
+  cerrarEdicionBasicaDirecto_();
   document.getElementById('ficha-acciones-edicion').classList.toggle('hidden', !editable);
   const esEscuela = registro.categoria === 'Escuela Linez';
   const esPropietario = !!(registro.usuario && USUARIO_ACTUAL && registro.usuario.toLowerCase() === USUARIO_ACTUAL.usuario.toLowerCase());
@@ -1290,6 +1308,7 @@ function refrescarFichaAbierta_(idRegistro) {
 
 function abrirEdicionBasica() {
   if (!fichaActual) return;
+  cambiosGuardadosBasicoAdmin_ = false;
   fotoEdicionBase64 = null;
   eliminarFotoBasicaMarcada = false;
   const inputFoto = document.getElementById('edit-foto');
@@ -1299,8 +1318,19 @@ function abrirEdicionBasica() {
   inicializarMapaEdicionFicha_();
   setTimeout(() => { snapshotBasicoInicial = snapshotBasico_(); actualizarBotonGuardarBasico_(); }, 180);
 }
-function cerrarEdicionBasica() {
+function cerrarEdicionBasicaDirecto_() {
   document.getElementById('modal-basico').classList.add('hidden');
+  cambiosGuardadosBasicoAdmin_ = false;
+}
+
+function cerrarEdicionBasica() {
+  const modal = document.getElementById('modal-basico');
+  if (!modal || modal.classList.contains('hidden')) return;
+  if (debePreguntarAprobacionAdmin_('basico')) {
+    abrirPreguntaAprobacionAdmin_('basico');
+    return;
+  }
+  cerrarEdicionBasicaDirecto_();
 }
 
 function inicializarMapaEdicionFicha_() {
@@ -2189,6 +2219,7 @@ async function guardarEdicionBasica(opciones = {}) {
     renderFotoEdicionBasica_();
     snapshotBasicoInicial = snapshotBasico_();
     actualizarBotonGuardarBasico_();
+    if (USUARIO_ACTUAL && USUARIO_ACTUAL.accessType === 'ADMIN') cambiosGuardadosBasicoAdmin_ = true;
     if (!opciones.silencioso) mostrarAlerta('Cambios guardados. Puede continuar editando.');
     guardadoCorrecto = true;
     return true;
@@ -2292,6 +2323,7 @@ function buscarCoincidencia_(valor, lista) {
 
 async function abrirFormularioAvanzado() {
   if (!fichaActual) return;
+  cambiosGuardadosAvanzadoAdmin_ = false;
   const av = fichaActual.avanzado || {};
   document.getElementById('av-nombreOriginal').value = av.nombreOriginal || '';
   document.getElementById('av-nombreActual').value = av.nombreActual || '';
@@ -2387,8 +2419,19 @@ async function previsualizarMultiple(evento) {
   input.value = ''; // permite volver a elegir más archivos después
 }
 
-function cerrarFormularioAvanzado() {
+function cerrarFormularioAvanzadoDirecto_() {
   document.getElementById('modal-avanzado').classList.add('hidden');
+  cambiosGuardadosAvanzadoAdmin_ = false;
+}
+
+function cerrarFormularioAvanzado() {
+  const modal = document.getElementById('modal-avanzado');
+  if (!modal || modal.classList.contains('hidden')) return;
+  if (debePreguntarAprobacionAdmin_('avanzado')) {
+    abrirPreguntaAprobacionAdmin_('avanzado');
+    return;
+  }
+  cerrarFormularioAvanzadoDirecto_();
 }
 
 async function guardarRegistroAvanzado(evento, opciones = {}) {
@@ -2445,6 +2488,7 @@ async function guardarRegistroAvanzado(evento, opciones = {}) {
     ['fotoAntigua','fotoActual','planoAntiguo','planoActual'].forEach(campo => renderPreviewAvanzado_(campo));
     snapshotAvanzadoInicial = snapshotAvanzado_();
     actualizarBotonGuardarAvanzado_();
+    if (USUARIO_ACTUAL && USUARIO_ACTUAL.accessType === 'ADMIN') cambiosGuardadosAvanzadoAdmin_ = true;
     if (!opciones.silencioso) mostrarAlerta('Ficha avanzada guardada. Puede continuar editando.');
     guardadoCorrecto = true;
     return true;
@@ -2457,6 +2501,87 @@ async function guardarRegistroAvanzado(evento, opciones = {}) {
   }
 }
 
+
+/* ---------------------------------------------------------------
+   ADMIN: sugerir aprobación al cerrar una edición con cambios guardados
+--------------------------------------------------------------- */
+function debePreguntarAprobacionAdmin_(tipo) {
+  if (!fichaActual || !USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return false;
+  if ((fichaActual.estado || 'Pendiente') === 'Aprobado') return false;
+  return tipo === 'basico' ? cambiosGuardadosBasicoAdmin_ : cambiosGuardadosAvanzadoAdmin_;
+}
+
+function abrirPreguntaAprobacionAdmin_(tipo) {
+  if (!fichaActual) return;
+  cierreAprobacionPendiente_ = { tipo, id: fichaActual.id };
+  const estado = fichaActual.estado || 'Pendiente';
+  document.getElementById('aprobar-al-cerrar-texto').textContent =
+    `Se guardaron cambios en ${etiquetaMapaRegistro_(fichaActual)} y el estado actual es "${estado}". ¿Desea cambiarlo a "Aprobado" antes de cerrar la edición?`;
+  document.getElementById('modal-aprobar-al-cerrar').classList.remove('hidden');
+}
+
+function cerrarEdicionSegunTipoDirecto_(tipo) {
+  if (tipo === 'basico') cerrarEdicionBasicaDirecto_();
+  if (tipo === 'avanzado') cerrarFormularioAvanzadoDirecto_();
+}
+
+function mantenerEstadoYCerrar_() {
+  const tipo = cierreAprobacionPendiente_?.tipo;
+  document.getElementById('modal-aprobar-al-cerrar').classList.add('hidden');
+  cierreAprobacionPendiente_ = null;
+  cerrarEdicionSegunTipoDirecto_(tipo);
+}
+
+async function aprobarYCerrar_() {
+  if (!cierreAprobacionPendiente_ || !fichaActual || !USUARIO_ACTUAL) return;
+  const tipo = cierreAprobacionPendiente_.tipo;
+  const id = cierreAprobacionPendiente_.id;
+  const boton = document.getElementById('btn-aprobar-cierre');
+  const botonMantener = document.getElementById('btn-mantener-estado-cierre');
+
+  if (!iniciarGuardadoBoton_(boton, 'Aprobando…')) return;
+  if (botonMantener) botonMantener.disabled = true;
+
+  const payload = {
+    action: 'update',
+    id,
+    usuario: USUARIO_ACTUAL.usuario,
+    accessType: USUARIO_ACTUAL.accessType,
+    estado: 'Aprobado'
+  };
+
+  try {
+    const res = await fetch(WEB_APP_URL, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }).then(r => r.json());
+
+    if (res.status !== 'success') {
+      mostrarAlerta('No se pudo aprobar el registro: ' + res.message);
+      return;
+    }
+
+    fichaActual.estado = 'Aprobado';
+    estadoInicialPublicacion = 'Aprobado';
+    const estadoSelect = document.getElementById('edit-estado');
+    if (estadoSelect) estadoSelect.value = 'Aprobado';
+
+    await cargarDatos();
+    const actualizado = TODOS_LOS_REGISTROS.find(r => r.id === id);
+    if (actualizado) fichaActual = actualizado;
+    refrescarFichaAbierta_(id);
+
+    document.getElementById('modal-aprobar-al-cerrar').classList.add('hidden');
+    cierreAprobacionPendiente_ = null;
+    cerrarEdicionSegunTipoDirecto_(tipo);
+    mostrarAlerta('Cambios guardados y registro aprobado.');
+  } catch (err) {
+    mostrarAlerta('Error al aprobar el registro: ' + err.message);
+  } finally {
+    finalizarGuardadoBoton_(boton, false);
+    if (botonMantener) botonMantener.disabled = false;
+  }
+}
 
 /* ---------------------------------------------------------------
    Cierre de ediciones con control de cambios
