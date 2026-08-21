@@ -162,10 +162,16 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="font-display text-base font-bold text-linez-ink">Filtro general</h3>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">ID / código</label>
+            <input id="buscador-publico-id" list="sugerencias-publico-id" type="text" oninput="buscarPublico()" autocomplete="off" placeholder="ID o código del establecimiento…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+            <datalist id="sugerencias-publico-id"></datalist>
+          </div>
           <div>
             <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">Nombre</label>
-            <input id="buscador-publico" type="text" oninput="buscarPublico()" placeholder="Nombre de la escuela o estación…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+            <input id="buscador-publico" list="sugerencias-publico-nombre" type="text" oninput="buscarPublico()" autocomplete="off" placeholder="Nombre de la escuela o estación…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+            <datalist id="sugerencias-publico-nombre"></datalist>
           </div>
           <div>
             <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">Provincia</label>
@@ -230,8 +236,14 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
     </div>
     <div id="filtros-usuario-contenido" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mt-3">
       <div>
+        <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">ID / código</label>
+        <input id="buscador-usuario-id" list="sugerencias-usuario-id" type="text" oninput="filtrarUsuarioGlobal()" autocomplete="off" placeholder="ID o código del establecimiento…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+        <datalist id="sugerencias-usuario-id"></datalist>
+      </div>
+      <div>
         <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">Nombre</label>
-        <input id="buscador-usuario" type="text" oninput="filtrarUsuarioGlobal()" placeholder="Nombre de la escuela o estación…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+        <input id="buscador-usuario" list="sugerencias-usuario-nombre" type="text" oninput="filtrarUsuarioGlobal()" autocomplete="off" placeholder="Nombre de la escuela o estación…" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+        <datalist id="sugerencias-usuario-nombre"></datalist>
       </div>
       <div>
         <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">Provincia</label>
@@ -612,7 +624,9 @@ let geoBasicoEdicion = { provincia:'', departamento:'', localidad:'' };
 let cierrePendiente = null; // { tipo:'basico'|'avanzado' }
 let filtroPublicoActivo = 'todas';
 let busquedaPublicaActiva = '';
+let busquedaIdPublicaActiva = '';
 let busquedaUsuarioActiva = '';
+let busquedaIdUsuarioActiva = '';
 let filtrosGeoPublico = { provincia: '', departamento: '', localidad: '' };
 let filtrosGeoUsuario = { provincia: '', departamento: '', localidad: '' };
 let estadoInicialPublicacion = '';
@@ -682,14 +696,15 @@ function cargarDatos() {
       if (res.status !== 'success') throw new Error(res.message || 'Error al cargar datos');
       TODOS_LOS_REGISTROS = res.data || [];
       REFERENCIAS = res.referencias || REFERENCIAS;
-      document.getElementById('contador-publico').textContent = `${registrosAprobados_().length} registros publicados`;
       actualizarConteoPublico_();
       renderPublicMap();
       renderTablaUltimosPublico();
       poblarSelectsAvanzado();
       poblarFiltrosGeograficosPublicos_();
+      poblarAutocompletadoPublico_();
       if (USUARIO_ACTUAL) {
         poblarFiltrosGeograficosUsuario_();
+        poblarAutocompletadoUsuario_();
         renderMiosMap();
         renderListadoUsuario();
         renderConteoEstadosUsuario_();
@@ -742,24 +757,32 @@ function registrosAprobados_() {
   return TODOS_LOS_REGISTROS.filter(r => r.estado === 'Aprobado');
 }
 
-// Conteo claro de escuelas y estaciones aprobadas (siempre sobre el total,
-// no sobre el resultado de filtros/búsqueda, para que sea una referencia
-// estable de "cuántas hay registradas en total").
-function actualizarConteoPublico_() {
-  const aprobados = registrosAprobados_();
-  const escuelas = aprobados.filter(r => r.categoria === 'Escuela Linez').length;
-  const estaciones = aprobados.filter(r => r.categoria === 'Estación ferroviaria').length;
+// Devuelve exactamente el conjunto visible en el mapa público según todos
+// los filtros activos. Se reutiliza para que mapa y conteos nunca diverjan.
+function registrosPublicosFiltrados_() {
+  return registrosAprobados_().filter(r =>
+    (filtroPublicoActivo === 'todas' || r.categoria === filtroPublicoActivo) &&
+    coincideBusqueda_(r, busquedaPublicaActiva) &&
+    coincideId_(r, busquedaIdPublicaActiva) &&
+    coincideGeo_(r, filtrosGeoPublico)
+  );
+}
+
+// Los conteos se recalculan sobre el resultado actual del Filtro general.
+function actualizarConteoPublico_(registros = registrosPublicosFiltrados_()) {
+  const escuelas = registros.filter(r => r.categoria === 'Escuela Linez').length;
+  const estaciones = registros.filter(r => r.categoria === 'Estación ferroviaria').length;
   document.getElementById('conteo-escuelas-publico').textContent = `(${escuelas})`;
   document.getElementById('conteo-estaciones-publico').textContent = `(${estaciones})`;
+  const contador = document.getElementById('contador-publico');
+  if (contador) contador.textContent = `${registros.length} registro${registros.length === 1 ? '' : 's'} mostrado${registros.length === 1 ? '' : 's'}`;
 }
 
 function renderPublicMap() {
   capaMarkersPublico.forEach(m => mapPublico.removeLayer(m));
   capaMarkersPublico = [];
-  const registros = registrosAprobados_().filter(r =>
-    (filtroPublicoActivo === 'todas' || r.categoria === filtroPublicoActivo) &&
-    coincideBusqueda_(r, busquedaPublicaActiva) && coincideGeo_(r, filtrosGeoPublico)
-  );
+  const registros = registrosPublicosFiltrados_();
+  actualizarConteoPublico_(registros);
   registros.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
     const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapPublico);
@@ -779,12 +802,20 @@ function filtrarPublico(cat, btn) {
 // Búsqueda por nombre y filtros geográficos independientes.
 function buscarPublico() {
   busquedaPublicaActiva = normalizarTexto_(document.getElementById('buscador-publico').value);
+  busquedaIdPublicaActiva = normalizarTexto_(document.getElementById('buscador-publico-id')?.value || '');
   renderPublicMap();
 }
 
 function coincideBusqueda_(registro, termino) {
   if (!termino) return true;
   return normalizarTexto_(registro.nombreReferencia).includes(termino);
+}
+
+// Permite localizar un establecimiento por su ID/código. La coincidencia
+// es parcial para poder buscar tanto el código completo como un fragmento.
+function coincideId_(registro, termino) {
+  if (!termino) return true;
+  return normalizarTexto_(registro.id).includes(termino);
 }
 // Los filtros geográficos toman los campos del Registro básico (I:J:K),
 // que se completan automáticamente mediante geocodificación.
@@ -823,6 +854,43 @@ function llenarSelect_(id, valores, etiqueta) {
   });
   if (valores.includes(previo)) el.value = previo;
 }
+// Autocompletado de ID/código y nombre en los filtros generales.
+// Se construye únicamente con los registros disponibles en cada vista.
+function valoresUnicosAutocompletar_(registros, campo) {
+  const unicos = new Map();
+  registros.forEach(r => {
+    const valor = String(r?.[campo] || '').trim();
+    if (!valor) return;
+    const clave = normalizarTexto_(valor);
+    if (!unicos.has(clave)) unicos.set(clave, valor);
+  });
+  return [...unicos.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true }));
+}
+
+function llenarDatalist_(id, valores) {
+  const lista = document.getElementById(id);
+  if (!lista) return;
+  lista.replaceChildren();
+  valores.forEach(valor => {
+    const opcion = document.createElement('option');
+    opcion.value = valor;
+    lista.appendChild(opcion);
+  });
+}
+
+function poblarAutocompletadoPublico_() {
+  const regs = registrosAprobados_();
+  llenarDatalist_('sugerencias-publico-id', valoresUnicosAutocompletar_(regs, 'id'));
+  llenarDatalist_('sugerencias-publico-nombre', valoresUnicosAutocompletar_(regs, 'nombreReferencia'));
+}
+
+function poblarAutocompletadoUsuario_() {
+  if (!USUARIO_ACTUAL) return;
+  const regs = registrosVisiblesParaUsuario();
+  llenarDatalist_('sugerencias-usuario-id', valoresUnicosAutocompletar_(regs, 'id'));
+  llenarDatalist_('sugerencias-usuario-nombre', valoresUnicosAutocompletar_(regs, 'nombreReferencia'));
+}
+
 function poblarFiltrosGeograficosPublicos_() {
   const regs=registrosAprobados_();
   llenarSelect_('filtro-publico-provincia', valoresGeo_(regs,'provincia'), 'Todas');
@@ -841,8 +909,10 @@ function cambiarFiltroGeoPublico(nivel) {
   renderPublicMap();
 }
 function resetFiltrosPublicos() {
-  busquedaPublicaActiva=''; filtrosGeoPublico={provincia:'',departamento:'',localidad:''};
+  busquedaPublicaActiva=''; busquedaIdPublicaActiva=''; filtrosGeoPublico={provincia:'',departamento:'',localidad:''};
   document.getElementById('buscador-publico').value='';
+  const buscadorIdPublico = document.getElementById('buscador-publico-id');
+  if (buscadorIdPublico) buscadorIdPublico.value='';
   ['filtro-publico-provincia','filtro-publico-departamento','filtro-publico-localidad'].forEach(id=>{ const e=document.getElementById(id); if(e)e.value=''; });
   filtroPublicoActivo='todas'; document.querySelectorAll('.filtro-publico-btn').forEach((b,i)=>{b.classList.toggle('active',i===0);b.classList.toggle('bg-linez-ink',i===0);b.classList.toggle('text-white',i===0);});
   poblarFiltrosGeograficosPublicos_(); renderPublicMap();
@@ -1536,20 +1606,23 @@ function coincideFiltrosUsuario_(registro) {
   const estadoSel = document.getElementById('filtro-usuario-estado').value;
   if (categoriaSel !== 'Todas' && registro.categoria !== categoriaSel) return false;
   if (estadoSel !== 'Todos' && (registro.estado || 'Pendiente') !== estadoSel) return false;
-  return coincideBusqueda_(registro, busquedaUsuarioActiva) && coincideGeo_(registro, filtrosGeoUsuario);
+  return coincideBusqueda_(registro, busquedaUsuarioActiva) && coincideId_(registro, busquedaIdUsuarioActiva) && coincideGeo_(registro, filtrosGeoUsuario);
 }
 
 // Buscador + selects del área de usuario: filtran a la vez el mapa
 // ("Mapa") y la tabla ("Listado").
 function filtrarUsuarioGlobal() {
   busquedaUsuarioActiva = normalizarTexto_(document.getElementById('buscador-usuario').value);
+  busquedaIdUsuarioActiva = normalizarTexto_(document.getElementById('buscador-usuario-id')?.value || '');
   filtrosGeoUsuario.provincia = document.getElementById('filtro-usuario-provincia')?.value || '';
   filtrosGeoUsuario.departamento = document.getElementById('filtro-usuario-departamento')?.value || '';
   filtrosGeoUsuario.localidad = document.getElementById('filtro-usuario-localidad')?.value || '';
   renderMiosMap();
   renderListadoUsuario();
-  const total = registrosVisiblesParaUsuario().filter(coincideFiltrosUsuario_).length;
+  const filtrados = registrosVisiblesParaUsuario().filter(coincideFiltrosUsuario_);
+  const total = filtrados.length;
   document.getElementById('filtros-usuario-contador').textContent = `${total} resultado${total === 1 ? '' : 's'}`;
+  renderConteoEstadosUsuario_(filtrados);
 }
 
 function toggleFiltrosUsuario() {
@@ -1578,6 +1651,9 @@ function cambiarFiltroGeoUsuario(nivel) {
 }
 function resetFiltrosUsuario() {
   document.getElementById('buscador-usuario').value = '';
+  const buscadorIdUsuario = document.getElementById('buscador-usuario-id');
+  if (buscadorIdUsuario) buscadorIdUsuario.value = '';
+  busquedaIdUsuarioActiva = '';
   document.getElementById('filtro-usuario-categoria').value = 'Todas';
   document.getElementById('filtro-usuario-estado').value = 'Todos';
   filtrosGeoUsuario={provincia:'',departamento:'',localidad:''};
@@ -1586,13 +1662,12 @@ function resetFiltrosUsuario() {
   filtrarUsuarioGlobal();
 }
 
-// Conteo claro de cuántos registros (propios, o todos si es ADMIN) están
-// en cada estado de publicación. No depende de los filtros activos: es un
-// resumen general siempre visible.
-function renderConteoEstadosUsuario_() {
+// Conteo por estado sobre el resultado actual del Filtro general.
+// Si no se pasa un conjunto explícito, usa los filtros activos de usuario.
+function renderConteoEstadosUsuario_(registros = null) {
   const cont = document.getElementById('conteo-estados-usuario');
   if (!cont || !USUARIO_ACTUAL) return;
-  const registros = registrosVisiblesParaUsuario();
+  if (!registros) registros = registrosVisiblesParaUsuario().filter(coincideFiltrosUsuario_);
   const contar = estado => registros.filter(r => (r.estado || 'Pendiente') === estado).length;
   cont.innerHTML = `
     <span class="px-2.5 py-1 rounded-full bg-linez-rust/30 text-linez-ink text-[11px] font-bold">Pendientes: ${contar('Pendiente')}</span>
