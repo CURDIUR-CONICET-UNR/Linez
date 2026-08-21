@@ -79,6 +79,7 @@
 
   .marker-escuela { background:#009FE3; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #0078AA66; }
   .marker-estacion { background:#FFC72C; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #003B5C66; }
+  .marker-sistema-aprobado { background:#75787B; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #003B5C66; }
 
   .tab-btn.active { background:#003B5C; color:#FFFFFF; }
   .tab-btn { transition: all .15s ease; }
@@ -359,6 +360,20 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
   <section id="panel-mapa" class="bg-white rounded-2xl border border-linez-ink/10 shadow-sm p-4 sm:p-6">
     <h3 class="font-display text-xl font-bold mb-3" id="titulo-panel-mapa">Mis registros</h3>
     <div id="map-mios" class="w-full h-[420px] sm:h-[520px] rounded-xl border border-linez-ink/10"></div>
+    <div id="leyenda-mapa-usuario" class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-linez-ink/70">
+      <span class="inline-flex items-center gap-2">
+        <span class="inline-block w-3.5 h-3.5 rounded-full bg-linez-rail border-2 border-white shadow-[0_0_0_1px_rgba(0,59,92,.35)]"></span>
+        Mis escuelas
+      </span>
+      <span class="inline-flex items-center gap-2">
+        <span class="inline-block w-3.5 h-3.5 rounded-full bg-linez-rust border-2 border-white shadow-[0_0_0_1px_rgba(0,59,92,.35)]"></span>
+        Mis estaciones
+      </span>
+      <span id="leyenda-aprobados-sistema" class="inline-flex items-center gap-2">
+        <span class="inline-block w-3.5 h-3.5 rounded-full bg-linez-steel border-2 border-white shadow-[0_0_0_1px_rgba(0,59,92,.35)]"></span>
+        Registros aprobados de otros usuarios
+      </span>
+    </div>
   </section>
 
 
@@ -395,6 +410,15 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
           <span>Ubicación en el mapa * <span class="text-linez-ink/40 font-normal">(clic o arrastrá el marcador)</span></span>
           <span id="carga-coords-display" class="text-linez-ink font-mono text-[11px]">Sin ubicar</span>
         </label>
+        <div class="mt-2 mb-2 flex flex-wrap items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-2 text-xs sm:text-sm text-linez-ink cursor-pointer">
+            <input type="checkbox" id="toggle-aprobados-carga" checked
+                   onchange="alternarAprobadosCarga_(this.checked)"
+                   class="w-4 h-4 accent-linez-rail">
+            <span>Mostrar registros aprobados</span>
+          </label>
+          <span class="text-[11px] text-linez-ink/50">Se advierte si el nuevo punto queda a menos de 200 m de un registro existente.</span>
+        </div>
         <div id="map-carga" class="w-full h-64 mt-1 rounded-xl border border-linez-ink/20"></div>
         <div class="mt-2 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
           <button type="button" id="btn-mi-ubicacion-carga" onclick="obtenerUbicacionUsuarioCarga(true)" class="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-linez-rail text-white text-xs font-semibold hover:bg-linez-railDark">📍 Usar mi ubicación actual</button>
@@ -695,6 +719,8 @@ let USUARIO_ACTUAL = null; // { usuario, nombre, apellido, accessType }
 let mapPublico, mapCarga, mapMios, mapEditFicha;
 let markerCarga, markerEditFicha;
 let capaMarkersPublico = [], capaMarkersMios = [];
+let capaAprobadosCarga = null;
+let ultimaAlertaCercaniaCarga = '';
 let fichaActual = null; // registro abierto en el modal
 let fichaEditableActual = false; // controla qué datos se muestran en la ficha pública/privada
 let avanzadoArchivosNuevos = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] }; // imágenes nuevas (hasta 5 c/u) del registro avanzado
@@ -778,6 +804,7 @@ function cargarDatos() {
       REFERENCIAS = res.referencias || REFERENCIAS;
       actualizarConteoPublico_();
       renderPublicMap();
+      if (mapCarga) renderAprobadosCarga_();
       renderTablaUltimosPublico();
       poblarSelectsAvanzado();
       poblarFiltrosGeograficosPublicos_();
@@ -820,6 +847,14 @@ function agregarControlDeCapas_(mapa) {
 function iconoPorCategoria(categoria) {
   const clase = categoria === 'Estación ferroviaria' ? 'marker-estacion' : 'marker-escuela';
   return L.divIcon({ className: '', html: `<div class="${clase}"></div>`, iconSize: [16, 16] });
+}
+
+function iconoRegistroSistemaAprobado_() {
+  return L.divIcon({
+    className: '',
+    html: '<div class="marker-sistema-aprobado"></div>',
+    iconSize: [16, 16]
+  });
 }
 
 /* ---------------------------------------------------------------
@@ -1310,10 +1345,95 @@ let ultimaConsultaNominatim = 0;
 let geocodificacionCargaEnCurso = false;
 let circuloPrecisionCarga = null;
 
+function renderAprobadosCarga_() {
+  if (!mapCarga) return;
+
+  if (!capaAprobadosCarga) {
+    capaAprobadosCarga = L.layerGroup().addTo(mapCarga);
+  }
+  capaAprobadosCarga.clearLayers();
+
+  registrosAprobados_().forEach(r => {
+    const lat = Number(r.lat);
+    const lng = Number(r.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="${r.categoria === 'estacion' ? 'marker-estacion' : 'marker-escuela'}" style="opacity:.72"></div>`,
+      iconSize: [16, 16],
+      iconAnchor: [8, 8]
+    });
+
+    const etiqueta = etiquetaMapaRegistro_(r);
+    const m = L.marker([lat, lng], { icon, interactive: true });
+    m.bindTooltip(etiqueta, { direction: 'top', offset: [0, -8], sticky: true });
+    m.bindPopup(`<div class="text-sm font-semibold">${etiqueta}</div>`);
+    m.addTo(capaAprobadosCarga);
+  });
+
+  const toggle = document.getElementById('toggle-aprobados-carga');
+  if (toggle && !toggle.checked && mapCarga.hasLayer(capaAprobadosCarga)) {
+    mapCarga.removeLayer(capaAprobadosCarga);
+  }
+}
+
+function alternarAprobadosCarga_(visible) {
+  if (!mapCarga) return;
+  if (!capaAprobadosCarga) renderAprobadosCarga_();
+  if (!capaAprobadosCarga) return;
+
+  if (visible) {
+    if (!mapCarga.hasLayer(capaAprobadosCarga)) capaAprobadosCarga.addTo(mapCarga);
+  } else if (mapCarga.hasLayer(capaAprobadosCarga)) {
+    mapCarga.removeLayer(capaAprobadosCarga);
+  }
+}
+
+function registroMasCercanoCarga_(lat, lng, radioMetros = 200) {
+  const punto = L.latLng(Number(lat), Number(lng));
+  if (!Number.isFinite(punto.lat) || !Number.isFinite(punto.lng)) return null;
+
+  let mejor = null;
+  TODOS_LOS_REGISTROS.forEach(r => {
+    const rLat = Number(r.lat);
+    const rLng = Number(r.lng);
+    if (!Number.isFinite(rLat) || !Number.isFinite(rLng)) return;
+
+    const distancia = punto.distanceTo(L.latLng(rLat, rLng));
+    if (distancia <= radioMetros && (!mejor || distancia < mejor.distancia)) {
+      mejor = { registro: r, distancia };
+    }
+  });
+  return mejor;
+}
+
+function verificarCercaniaCarga_(lat, lng, forzar = false) {
+  const cercano = registroMasCercanoCarga_(lat, lng, 200);
+  if (!cercano) {
+    ultimaAlertaCercaniaCarga = '';
+    return;
+  }
+
+  const r = cercano.registro;
+  const clave = `${r.id}|${Math.round(cercano.distancia / 10)}`;
+  if (!forzar && clave === ultimaAlertaCercaniaCarga) return;
+  ultimaAlertaCercaniaCarga = clave;
+
+  const etiqueta = etiquetaMapaRegistro_(r);
+  const distancia = Math.round(cercano.distancia);
+  mostrarAlerta(
+    `Atención: el punto seleccionado está a aproximadamente ${distancia} m de ${etiqueta}. ` +
+    `Revise si se trata de un establecimiento ya registrado antes de continuar.`
+  );
+}
+
 function inicializarMapaCarga() {
   if (mapCarga) return;
   mapCarga = L.map('map-carga').setView([-34.6, -60.9], 6);
   agregarControlDeCapas_(mapCarga);
+  capaAprobadosCarga = L.layerGroup().addTo(mapCarga);
+  renderAprobadosCarga_();
   mapCarga.on('click', e => colocarMarcadorCarga(e.latlng.lat, e.latlng.lng, true));
 
   const inputDireccion = document.getElementById('carga-direccion');
@@ -1337,11 +1457,13 @@ function colocarMarcadorCarga(lat, lng, completarDireccion = false) {
       if (circuloPrecisionCarga) { mapCarga.removeLayer(circuloPrecisionCarga); circuloPrecisionCarga = null; }
       document.getElementById('precision-ubicacion-carga').textContent = 'Ubicación ajustada manualmente.';
       completarDireccionDesdeCoordenadasCarga(p.lat, p.lng);
+      verificarCercaniaCarga_(p.lat, p.lng, true);
     });
   }
   actualizarTooltipCarga_();
   actualizarCoordsCarga(lat, lng);
   if (completarDireccion) completarDireccionDesdeCoordenadasCarga(lat, lng);
+  verificarCercaniaCarga_(lat, lng, true);
 }
 
 function nombreReferenciaCarga_() {
@@ -1659,6 +1781,7 @@ function guardarRegistroBasico(evento) {
         document.getElementById('estado-geocodificacion-carga').textContent = 'Escribí una dirección y presioná Enter o "Ubicar dirección". También podés marcar el punto directamente en el mapa.';
         document.getElementById('estado-geocodificacion-carga').classList.remove('text-linez-black');
         document.getElementById('precision-ubicacion-carga').textContent = 'También podés tocar el mapa o arrastrar el marcador.';
+        ultimaAlertaCercaniaCarga = '';
         await cargarDatos();
         finalizarGuardadoBoton_(boton, true);
       } else {
@@ -1690,15 +1813,58 @@ function registrosVisiblesParaUsuario() {
 }
 
 function renderMiosMap() {
-  if (!mapMios) return;
+  if (!mapMios || !USUARIO_ACTUAL) return;
   capaMarkersMios.forEach(m => mapMios.removeLayer(m));
   capaMarkersMios = [];
-  const registros = registrosVisiblesParaUsuario().filter(coincideFiltrosUsuario_);
-  registros.forEach(r => {
+
+  const esAdmin = USUARIO_ACTUAL.accessType === 'ADMIN';
+  const usuarioActual = (USUARIO_ACTUAL.usuario || '').toLowerCase();
+
+  // ADMIN conserva la vista habitual: todos los registros son gestionables.
+  if (esAdmin) {
+    const registrosAdmin = TODOS_LOS_REGISTROS.filter(coincideFiltrosUsuario_);
+    registrosAdmin.forEach(r => {
+      if (isNaN(r.lat) || isNaN(r.lng)) return;
+      const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
+      marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
+      marker.on('click', () => abrirFicha(r.id, true));
+      capaMarkersMios.push(marker);
+    });
+    const leyendaSistema = document.getElementById('leyenda-aprobados-sistema');
+    if (leyendaSistema) leyendaSistema.classList.add('hidden');
+    return;
+  }
+
+  const leyendaSistema = document.getElementById('leyenda-aprobados-sistema');
+  if (leyendaSistema) leyendaSistema.classList.remove('hidden');
+
+  // Registros propios: se muestran con los colores habituales y son editables.
+  const propios = TODOS_LOS_REGISTROS.filter(r =>
+    (r.usuario || '').toLowerCase() === usuarioActual &&
+    coincideFiltrosUsuario_(r)
+  );
+
+  propios.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
     const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
     marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
     marker.on('click', () => abrirFicha(r.id, true));
+    capaMarkersMios.push(marker);
+  });
+
+  // Registros aprobados de otros usuarios: gris, solo lectura.
+  const aprobadosSistema = TODOS_LOS_REGISTROS.filter(r =>
+    r.estado === 'Aprobado' &&
+    (r.usuario || '').toLowerCase() !== usuarioActual &&
+    coincideFiltrosUsuario_(r)
+  );
+
+  aprobadosSistema.forEach(r => {
+    if (isNaN(r.lat) || isNaN(r.lng)) return;
+    const marker = L.marker([r.lat, r.lng], { icon: iconoRegistroSistemaAprobado_() }).addTo(mapMios);
+    marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
+    // Igual que en el mapa público: clic abre ficha sin herramientas de edición.
+    marker.on('click', () => abrirFicha(r.id, false));
     capaMarkersMios.push(marker);
   });
 }
