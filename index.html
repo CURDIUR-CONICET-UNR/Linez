@@ -612,6 +612,7 @@ let mapPublico, mapCarga, mapMios, mapEditFicha;
 let markerCarga, markerEditFicha;
 let capaMarkersPublico = [], capaMarkersMios = [];
 let fichaActual = null; // registro abierto en el modal
+let fichaEditableActual = false; // controla qué datos se muestran en la ficha pública/privada
 let avanzadoArchivosNuevos = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] }; // imágenes nuevas (hasta 5 c/u) del registro avanzado
 let avanzadoImagenesExistentes = { fotoAntigua: [], fotoActual: [], planoAntiguo: [], planoActual: [] }; // imágenes ya guardadas (removibles con "✕")
 let geoBasicoCarga = { provincia:'', departamento:'', localidad:'' };
@@ -781,7 +782,7 @@ function renderPublicMap() {
   registros.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
     const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapPublico);
-    marker.bindTooltip(r.nombreReferencia || '(sin nombre)', { direction: 'top', offset: [0, -8], sticky: true });
+    marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
     marker.on('click', () => abrirFicha(r.id, false));
     capaMarkersPublico.push(marker);
   });
@@ -949,10 +950,18 @@ function renderTablaUltimosPublico() {
 /* ---------------------------------------------------------------
    Ficha (pública o de edición)
 --------------------------------------------------------------- */
+function etiquetaMapaRegistro_(registro) {
+  if (!registro) return '(sin referencia)';
+  const id = registro.id || '(sin código)';
+  const nombre = registro.nombreReferencia || '(sin nombre)';
+  return `${id} - "${nombre}"`;
+}
+
 function abrirFicha(id, editable) {
   const registro = TODOS_LOS_REGISTROS.find(r => r.id === id);
   if (!registro) return;
   fichaActual = registro;
+  fichaEditableActual = !!editable;
   geoBasicoEdicion = { provincia: registro.provincia || '', departamento: registro.departamento || '', localidad: registro.localidad || '' };
   eliminarFotoBasicaMarcada = false;
 
@@ -1093,7 +1102,7 @@ function inicializarMapaEdicionFicha_() {
     if (markerEditFicha) { mapEditFicha.removeLayer(markerEditFicha); markerEditFicha = null; }
     if (!isNaN(registro.lat) && !isNaN(registro.lng)) {
       markerEditFicha = L.marker([registro.lat, registro.lng], { draggable: true }).addTo(mapEditFicha);
-      markerEditFicha.bindTooltip(registro.nombreReferencia || '(sin nombre)', { direction: 'top', offset: [0, -8], sticky: true });
+      markerEditFicha.bindTooltip(etiquetaMapaRegistro_(registro), { direction: 'top', offset: [0, -8], sticky: true });
       markerEditFicha.on('dragend', () => {
         const p = markerEditFicha.getLatLng();
         completarDireccionDesdeCoordenadasFicha(p.lat, p.lng);
@@ -1181,7 +1190,7 @@ function renderFichaAvanzado(av) {
       <div class="sm:col-span-2">${campo('Archivos / información', av.archivosInformacion)}</div>
       <div class="sm:col-span-2">${campo('Fuentes consultadas', av.fuentesConsultadas)}</div>
       <div class="sm:col-span-2">${campo('Otras fuentes', av.otrasFuentes)}</div>
-      ${campo('Informante', av.informante)}
+      ${fichaEditableActual ? campo('Informante', av.informante) : ''}
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
       ${imagenes('Foto antigua', av.fotoAntigua)}
@@ -1194,6 +1203,7 @@ function renderFichaAvanzado(av) {
 function cerrarFicha() {
   document.getElementById('modal-ficha').classList.add('hidden');
   fichaActual = null;
+  fichaEditableActual = false;
 }
 
 /* ---------------------------------------------------------------
@@ -1588,7 +1598,7 @@ function renderMiosMap() {
   registros.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
     const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
-    marker.bindTooltip(r.nombreReferencia || '(sin nombre)', { direction: 'top', offset: [0, -8], sticky: true });
+    marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
     marker.on('click', () => abrirFicha(r.id, true));
     capaMarkersMios.push(marker);
   });
