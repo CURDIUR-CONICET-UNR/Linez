@@ -85,11 +85,95 @@
 
   .print-only { display:none; }
 
+  /* Salida PDF normalizada: A4 vertical, independiente del tamaño del modal. */
+  @page {
+    size: A4 portrait;
+    margin: 12mm 12mm 14mm 12mm;
+  }
+
   @media print {
-    body { background:#fff !important; color:#003B5C !important; }
+    html, body {
+      width: 210mm !important;
+      min-height: 297mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+      color: #003B5C !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Evita imprimir la aplicación detrás del modal y elimina duplicaciones. */
+    body > *:not(#modal-ficha) { display: none !important; }
+    #modal-ficha {
+      display: block !important;
+      position: static !important;
+      inset: auto !important;
+      width: auto !important;
+      height: auto !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      background: transparent !important;
+      backdrop-filter: none !important;
+    }
+    #modal-ficha.hidden { display: block !important; }
+    #modal-ficha > .print-area {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: #fff !important;
+    }
+
     .no-print { display:none !important; }
     .print-only { display:block !important; }
-    .print-area { position:static !important; box-shadow:none !important; max-height:none !important; overflow:visible !important; }
+
+    /* Jerarquía visual inspirada en la ficha de referencia. */
+    #modal-ficha h3 { font-size: 19pt !important; line-height: 1.12 !important; }
+    #modal-ficha h4 {
+      font-size: 12pt !important;
+      color: #003B5C !important;
+      border-top: 2px solid #003B5C !important;
+      padding-top: 4mm !important;
+      margin-top: 5mm !important;
+    }
+    #modal-ficha .text-sm { font-size: 8.5pt !important; line-height: 1.32 !important; }
+    #modal-ficha .text-xs, #modal-ficha .text-\[11px\] { font-size: 7.3pt !important; line-height: 1.25 !important; }
+    #ficha-foto-container img {
+      max-height: 72mm !important;
+      width: 100% !important;
+      object-fit: contain !important;
+      break-inside: avoid !important;
+    }
+    #ficha-avanzado-container,
+    #ficha-avanzado-container > div,
+    .ficha-imagen-grupo,
+    .ficha-imagen-item {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+    .ficha-imagen-grupo { margin-top: 4mm !important; }
+    .ficha-imagen-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 4mm !important;
+    }
+    .ficha-imagen-item img {
+      width: 100% !important;
+      height: 58mm !important;
+      object-fit: contain !important;
+      border-radius: 0 !important;
+      background: #F1F3F4 !important;
+    }
   }
 
 /* Inputs de archivo: ocultamos el texto nativo “Sin archivo seleccionado”. */
@@ -454,7 +538,7 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
     </div>
 
     <div class="flex flex-wrap gap-2 justify-end mt-5 no-print">
-      <button onclick="window.print()" class="px-3 py-1.5 rounded-lg border border-linez-ink/20 text-xs hover:bg-linez-cream">Imprimir / PDF</button>
+      <button onclick="imprimirFichaPDF()" class="px-3 py-1.5 rounded-lg border border-linez-ink/20 text-xs hover:bg-linez-cream">Imprimir / PDF</button>
       <button onclick="descargarFichaExcel()" class="px-3 py-1.5 rounded-lg border border-linez-ink/20 text-xs hover:bg-linez-cream">Descargar Excel</button>
       <button onclick="descargarFichaCSV()" class="px-3 py-1.5 rounded-lg border border-linez-ink/20 text-xs hover:bg-linez-cream">Descargar CSV</button>
       <button onclick="cerrarFicha()" class="px-3 py-1.5 rounded-lg bg-linez-ink text-white text-xs">Cerrar</button>
@@ -1169,7 +1253,7 @@ function renderFichaAvanzado(av) {
   cont.classList.remove('hidden');
 
   const campo = (label, valor) => valor ? `<div><span class="text-linez-ink/50 text-xs block">${label}</span><span>${valor}</span></div>` : '';
-  const imagenes = (label, arr) => (arr && arr.length) ? `<div><span class="text-linez-ink/50 text-xs block mb-1">${label}</span><div class="flex flex-wrap gap-2">${arr.map(u => `<img src="${u}" class="w-20 h-20 object-cover rounded-lg border border-linez-ink/10">`).join('')}</div></div>` : '';
+  const imagenes = (label, arr) => (arr && arr.length) ? `<div class="ficha-imagen-grupo sm:col-span-2"><span class="text-linez-ink/50 text-xs font-semibold block mb-2 uppercase tracking-wide">${label}</span><div class="ficha-imagen-grid grid grid-cols-1 sm:grid-cols-2 gap-3">${arr.map(u => `<div class="ficha-imagen-item bg-linez-paper/60 rounded-xl p-2 border border-linez-ink/10"><img src="${u}" class="w-full h-48 sm:h-56 object-contain rounded-lg"></div>`).join('')}</div></div>` : '';
 
   cont.innerHTML = `
     <h4 class="font-semibold text-sm mb-1">Ficha histórica</h4>
@@ -1198,6 +1282,17 @@ function renderFichaAvanzado(av) {
       ${imagenes('Plano antiguo', av.planoAntiguo)}
       ${imagenes('Plano actual', av.planoActual)}
     </div>`;
+}
+
+function imprimirFichaPDF() {
+  /*
+    La hoja y los márgenes quedan definidos por @page.
+    Dejamos un único origen de impresión: el modal de ficha.
+  */
+  document.body.classList.add('imprimiendo-ficha');
+  const limpiar = () => document.body.classList.remove('imprimiendo-ficha');
+  window.addEventListener('afterprint', limpiar, { once: true });
+  requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
 }
 
 function cerrarFicha() {
