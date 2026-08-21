@@ -6,9 +6,6 @@
 <title>Proyecto Linez · Escuelas y estaciones de línea</title>
 
 <!-- PWA / GitHub Pages -->
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#003B5C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -94,6 +91,12 @@
     .print-only { display:block !important; }
     .print-area { position:static !important; box-shadow:none !important; max-height:none !important; overflow:visible !important; }
   }
+
+/* Inputs de archivo: ocultamos el texto nativo “Sin archivo seleccionado”. */
+input[type="file"] { color: transparent; }
+input[type="file"]::file-selector-button { color: #231F20; }
+/* Los botones de guardado permanecen visualmente inactivos hasta detectar cambios. */
+button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
 </style>
 </head>
 <body class="min-h-screen">
@@ -317,7 +320,7 @@
         <textarea id="carga-observaciones" rows="3" class="w-full mt-1 border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></textarea>
       </div>
       <div class="sm:col-span-2 flex justify-end">
-        <button type="submit" id="btn-guardar-carga" class="px-5 py-2.5 rounded-lg bg-linez-rust text-linez-ink font-semibold text-sm hover:bg-linez-rustDark">Guardar registro</button>
+        <button type="submit" id="btn-guardar-carga" disabled class="px-5 py-2.5 rounded-lg bg-linez-rust text-linez-ink font-semibold text-sm hover:bg-linez-rustDark">Guardar registro</button>
       </div>
     </form>
   </section>
@@ -427,7 +430,7 @@
           </select>
           <p class="text-[11px] text-linez-ink/50 mt-1">Solo los registros en estado "Aprobado" se muestran en el Mapa Público.</p>
         </div>
-        <button type="button" onclick="guardarEstadoPublicacion()" class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Guardar estado</button>
+        <button type="button" id="btn-guardar-estado" onclick="guardarEstadoPublicacion()" disabled class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Guardar estado</button>
       </div>
     </div>
 
@@ -469,7 +472,7 @@
       </div>
       <div class="flex flex-wrap gap-2 justify-end pt-2">
         <button type="button" onclick="cerrarEdicionBasica()" class="px-4 py-2 rounded-lg border border-linez-ink/20 text-sm">Cancelar</button>
-        <button type="button" onclick="guardarEdicionBasica()" class="px-4 py-2 rounded-lg bg-linez-rust text-linez-ink text-sm font-semibold hover:bg-linez-rustDark">Guardar cambios</button>
+        <button type="button" id="btn-guardar-basico" onclick="guardarEdicionBasica()" disabled class="px-4 py-2 rounded-lg bg-linez-rust text-linez-ink text-sm font-semibold hover:bg-linez-rustDark">Guardar cambios</button>
       </div>
     </div>
   </div>
@@ -485,7 +488,7 @@
       <button onclick="cerrarFormularioAvanzado()" class="text-linez-ink/40 hover:text-linez-ink text-xl leading-none">✕</button>
     </div>
 
-    <form onsubmit="guardarRegistroAvanzado(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+    <form id="form-avanzado" onsubmit="guardarRegistroAvanzado(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
       <p id="av-geo-sugerencia" class="hidden sm:col-span-2 text-[11px] text-linez-ink bg-linez-rust/10 rounded-lg px-3 py-2"></p>
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Nombre original</label><input id="av-nombreOriginal" type="text" placeholder='Ej: Escuela Nacional N° 26 "Chaco"' class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"></div>
       <div><label class="text-xs font-semibold text-linez-ink/70 block mb-1">Nombre actual</label><input id="av-nombreActual" type="text" placeholder='Ej: Escuela Provincial N° 6026 "Chaco"' class="w-full border border-linez-ink/20 rounded-lg px-3 py-2"></div>
@@ -537,7 +540,7 @@
 
       <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
         <button type="button" onclick="cerrarFormularioAvanzado()" class="px-4 py-2 rounded-lg border border-linez-ink/20 text-sm">Cancelar</button>
-        <button type="submit" class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Guardar ficha avanzada</button>
+        <button id="btn-guardar-avanzado" type="submit" disabled class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Guardar ficha avanzada</button>
       </div>
     </form>
   </div>
@@ -590,6 +593,11 @@ let busquedaPublicaActiva = '';
 let busquedaUsuarioActiva = '';
 let filtrosGeoPublico = { provincia: '', departamento: '', localidad: '' };
 let filtrosGeoUsuario = { provincia: '', departamento: '', localidad: '' };
+let estadoInicialPublicacion = '';
+let snapshotBasicoInicial = '';
+let snapshotAvanzadoInicial = '';
+let snapshotCargaInicial = '';
+
 
 /* ---------------------------------------------------------------
    Arranque
@@ -765,17 +773,35 @@ function coincideGeo_(registro, filtros) {
   if (filtros.localidad && normalizarTexto_(av.localidad) !== normalizarTexto_(filtros.localidad)) return false;
   return true;
 }
-function valoresGeo_(registros, campo, provincia='', departamento='') {
-  const vals = registros.filter(r => {
-    const a=r.avanzado||{};
-    return (!provincia || a.provincia===provincia) && (!departamento || a.departamento===departamento);
-  }).map(r => (r.avanzado||{})[campo]).filter(Boolean);
-  return [...new Set(vals)].sort((a,b)=>a.localeCompare(b,'es'));
+function valoresGeo_(registros, campo, provincia = '', departamento = '') {
+  const vals = registros
+    .filter(r => {
+      const a = r.avanzado || {};
+      return (!provincia || normalizarTexto_(a.provincia) === normalizarTexto_(provincia)) &&
+             (!departamento || normalizarTexto_(a.departamento) === normalizarTexto_(departamento));
+    })
+    .map(r => String((r.avanzado || {})[campo] || '').trim())
+    .filter(v => v && v !== '(no determinado)' && v !== 'Calculando…');
+  const unicos = new Map();
+  vals.forEach(v => { const k = normalizarTexto_(v); if (!unicos.has(k)) unicos.set(k, v); });
+  return [...unicos.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
 function llenarSelect_(id, valores, etiqueta) {
-  const el=document.getElementById(id); if(!el) return;
-  const previo=el.value; el.innerHTML=`<option value="">${etiqueta}</option>`+valores.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
-  if(valores.includes(previo)) el.value=previo;
+  const el = document.getElementById(id);
+  if (!el) return;
+  const previo = el.value;
+  el.replaceChildren();
+  const opcionBase = document.createElement('option');
+  opcionBase.value = '';
+  opcionBase.textContent = etiqueta;
+  el.appendChild(opcionBase);
+  valores.forEach(valor => {
+    const opcion = document.createElement('option');
+    opcion.value = String(valor);
+    opcion.textContent = String(valor);
+    el.appendChild(opcion);
+  });
+  if (valores.includes(previo)) el.value = previo;
 }
 function poblarFiltrosGeograficosPublicos_() {
   const regs=registrosAprobados_();
@@ -879,6 +905,8 @@ function abrirFicha(id, editable) {
   contEstado.classList.toggle('hidden', !(editable && esAdmin));
   if (editable && esAdmin) {
     document.getElementById('edit-estado').value = registro.estado || 'Pendiente';
+    estadoInicialPublicacion = document.getElementById('edit-estado').value;
+    actualizarBotonGuardarEstado_();
   }
 
   if (editable) {
@@ -903,6 +931,7 @@ function abrirEdicionBasica() {
   renderFotoEdicionBasica_();
   document.getElementById('modal-basico').classList.remove('hidden');
   inicializarMapaEdicionFicha_();
+  setTimeout(() => { snapshotBasicoInicial = snapshotBasico_(); actualizarBotonGuardarBasico_(); }, 180);
 }
 function cerrarEdicionBasica() {
   document.getElementById('modal-basico').classList.add('hidden');
@@ -927,6 +956,7 @@ function inicializarMapaEdicionFicha_() {
       markerEditFicha.on('dragend', () => {
         const p = markerEditFicha.getLatLng();
         completarDireccionDesdeCoordenadasFicha(p.lat, p.lng);
+        actualizarBotonGuardarBasico_();
       });
     }
     mapEditFicha.invalidateSize();
@@ -970,6 +1000,7 @@ async function previsualizarFotoEdicionBasica(evento) {
   fotoEdicionBase64 = await comprimirImagen(archivo);
   eliminarFotoBasicaMarcada = false;
   renderFotoEdicionBasica_();
+  actualizarBotonGuardarBasico_();
   evento.target.value = '';
 }
 
@@ -979,6 +1010,7 @@ function quitarFotoEdicionBasica() {
   const input = document.getElementById('edit-foto');
   if (input) input.value = '';
   renderFotoEdicionBasica_();
+  actualizarBotonGuardarBasico_();
 }
 
 function renderFichaAvanzado(av) {
@@ -1083,6 +1115,7 @@ function actualizarTooltipCarga_() {
 
 function actualizarCoordsCarga(lat, lng) {
   document.getElementById('carga-coords-display').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  actualizarBotonGuardarCarga_();
 }
 
 async function esperarLimiteNominatim() {
@@ -1245,6 +1278,7 @@ function colocarMarcadorFicha_(lat, lng) {
     });
   }
   actualizarTooltipFicha_();
+  actualizarBotonGuardarBasico_();
   completarDireccionDesdeCoordenadasFicha(lat, lng);
 }
 
@@ -1283,6 +1317,7 @@ async function completarDireccionDesdeCoordenadasFicha(lat, lng) {
     if (estado) estado.textContent = 'El punto se movió, pero no se pudo obtener automáticamente la dirección.';
   } finally {
     geocodificacionFichaEnCurso = false;
+    actualizarBotonGuardarBasico_();
   }
 }
 
@@ -1290,7 +1325,7 @@ function previsualizarFoto(evento, idImg) {
   const file = evento.target.files[0];
   if (!file) return;
   comprimirImagen(file).then(base64 => {
-    if (idImg === 'carga-foto-preview') fotoCargaBase64 = base64;
+    if (idImg === 'carga-foto-preview') { fotoCargaBase64 = base64; actualizarBotonGuardarCarga_(); }
     const img = document.getElementById(idImg);
     img.src = base64;
     const wrap = document.getElementById(idImg + '-wrap');
@@ -1302,6 +1337,7 @@ function eliminarFotoCarga() {
   fotoCargaBase64 = null;
   document.getElementById('carga-foto').value = '';
   document.getElementById('carga-foto-preview-wrap').classList.add('hidden');
+  actualizarBotonGuardarCarga_();
 }
 
 function comprimirImagen(file, calidad = 0.7, maxAncho = 1200) {
@@ -1352,6 +1388,7 @@ function guardarRegistroBasico(evento) {
       if (res.status === 'success') {
         mostrarAlerta('Registro guardado correctamente (ID ' + res.id + ').');
         document.getElementById('form-carga').reset();
+        setTimeout(() => { snapshotCargaInicial = snapshotCarga_(); actualizarBotonGuardarCarga_(); }, 0);
         document.getElementById('carga-foto-preview-wrap').classList.add('hidden');
         fotoCargaBase64 = null;
         if (markerCarga) { mapCarga.removeLayer(markerCarga); markerCarga = null; }
@@ -1483,6 +1520,60 @@ function cambiarTab(tab, btn) {
   if (tab === 'cargar') setTimeout(() => { inicializarMapaCarga(); mapCarga.invalidateSize(); }, 100);
   if (tab === 'mapa') setTimeout(() => { inicializarMapaMios(); mapMios.invalidateSize(); renderMiosMap(); }, 100);
   if (tab === 'listado') renderListadoUsuario();
+}
+
+function snapshotCarga_() {
+  const pos = markerCarga ? markerCarga.getLatLng() : null;
+  return JSON.stringify({
+    categoria: document.getElementById('carga-categoria')?.value || '',
+    nombre: document.getElementById('carga-nombre')?.value || '',
+    direccion: document.getElementById('carga-direccion')?.value || '',
+    observaciones: document.getElementById('carga-observaciones')?.value || '',
+    lat: pos ? Number(pos.lat).toFixed(7) : '',
+    lng: pos ? Number(pos.lng).toFixed(7) : '',
+    foto: fotoCargaBase64 || ''
+  });
+}
+function actualizarBotonGuardarCarga_() {
+  const b = document.getElementById('btn-guardar-carga');
+  if (b) b.disabled = !snapshotCargaInicial || snapshotCarga_() === snapshotCargaInicial;
+}
+
+/* ---------------------------------------------------------------
+   Control de cambios: botones Guardar
+--------------------------------------------------------------- */
+function snapshotBasico_() {
+  if (!fichaActual) return '';
+  const pos = markerEditFicha ? markerEditFicha.getLatLng() : { lat: fichaActual.lat, lng: fichaActual.lng };
+  return JSON.stringify({
+    nombre: document.getElementById('edit-nombre')?.value || '',
+    direccion: document.getElementById('edit-direccion')?.value || '',
+    observaciones: document.getElementById('edit-observaciones')?.value || '',
+    lat: Number(pos.lat || 0).toFixed(7),
+    lng: Number(pos.lng || 0).toFixed(7),
+    fotoNueva: fotoEdicionBase64 || '',
+    eliminarFoto: !!eliminarFotoBasicaMarcada
+  });
+}
+function actualizarBotonGuardarBasico_() {
+  const b = document.getElementById('btn-guardar-basico');
+  if (b) b.disabled = !snapshotBasicoInicial || snapshotBasico_() === snapshotBasicoInicial;
+}
+function actualizarBotonGuardarEstado_() {
+  const b = document.getElementById('btn-guardar-estado');
+  const valor = document.getElementById('edit-estado')?.value || '';
+  if (b) b.disabled = !estadoInicialPublicacion || valor === estadoInicialPublicacion;
+}
+function snapshotAvanzado_() {
+  const ids = ['av-nombreOriginal','av-nombreActual','av-fechaCreacion','av-fechaConstruccion','av-cue','av-cui','av-provincia','av-departamento','av-localidad','av-emplazamiento','av-tipoEdificio','av-estadoEdificio','av-usoActual','av-categoriaUso','av-fechasAmpliacion','av-localesAnteriores','av-archivosInformacion','av-fuentesConsultadas','av-otrasFuentes','av-informante'];
+  const campos = Object.fromEntries(ids.map(id => [id, document.getElementById(id)?.value || '']));
+  campos.imagenesExistentes = avanzadoImagenesExistentes;
+  campos.imagenesNuevas = avanzadoArchivosNuevos;
+  return JSON.stringify(campos);
+}
+function actualizarBotonGuardarAvanzado_() {
+  const b = document.getElementById('btn-guardar-avanzado');
+  if (b) b.disabled = !snapshotAvanzadoInicial || snapshotAvanzado_() === snapshotAvanzadoInicial;
 }
 
 /* ---------------------------------------------------------------
@@ -1641,6 +1732,16 @@ function normalizarTexto_(s) {
   return (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
+// Escapa texto antes de insertarlo dentro de HTML generado dinámicamente.
+function escapeHtml(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // Busca en "lista" un valor cuyo texto normalizado coincida con "valor".
 // Devuelve el valor tal como está en la lista (para usarlo en el <select>).
 function buscarCoincidencia_(valor, lista) {
@@ -1649,7 +1750,7 @@ function buscarCoincidencia_(valor, lista) {
   return (lista || []).find(item => normalizarTexto_(item) === objetivo) || null;
 }
 
-function abrirFormularioAvanzado() {
+async function abrirFormularioAvanzado() {
   if (!fichaActual) return;
   const av = fichaActual.avanzado || {};
   document.getElementById('av-nombreOriginal').value = av.nombreOriginal || '';
@@ -1667,7 +1768,7 @@ function abrirFormularioAvanzado() {
 
   // Provincia / departamento / localidad: se calculan automáticamente por
   // geocodificación inversa de las coordenadas del registro (no editables).
-  actualizarUbicacionAutomaticaAvanzado_();
+  await actualizarUbicacionAutomaticaAvanzado_();
 
   document.getElementById('av-emplazamiento').value = av.emplazamiento || '';
   document.getElementById('av-tipoEdificio').value = av.tipoEdificio || '';
@@ -1688,6 +1789,8 @@ function abrirFormularioAvanzado() {
   ['fotoAntigua', 'fotoActual', 'planoAntiguo', 'planoActual'].forEach(campo => renderPreviewAvanzado_(campo));
 
   document.getElementById('modal-avanzado').classList.remove('hidden');
+  snapshotAvanzadoInicial = snapshotAvanzado_();
+  actualizarBotonGuardarAvanzado_();
 }
 
 // Dibuja las miniaturas de un campo de imágenes (existentes guardadas +
@@ -1711,11 +1814,13 @@ function renderPreviewAvanzado_(campo) {
 function quitarImagenExistente(campo, idx) {
   avanzadoImagenesExistentes[campo].splice(idx, 1);
   renderPreviewAvanzado_(campo);
+  actualizarBotonGuardarAvanzado_();
 }
 
 function quitarImagenNueva(campo, idx) {
   avanzadoArchivosNuevos[campo].splice(idx, 1);
   renderPreviewAvanzado_(campo);
+  actualizarBotonGuardarAvanzado_();
 }
 
 // Agrega hasta completar 5 imágenes por campo (entre las ya existentes y
@@ -1741,6 +1846,7 @@ async function previsualizarMultiple(evento) {
   const nuevas = await Promise.all(archivos.map(f => comprimirImagen(f)));
   avanzadoArchivosNuevos[campo] = avanzadoArchivosNuevos[campo].concat(nuevas);
   renderPreviewAvanzado_(campo);
+  actualizarBotonGuardarAvanzado_();
   input.value = ''; // permite volver a elegir más archivos después
 }
 
@@ -1960,6 +2066,28 @@ function mostrarConfirmar(texto, onSi) {
   document.getElementById('modal-confirmar').classList.remove('hidden');
 }
 function cerrarConfirmar() { document.getElementById('modal-confirmar').classList.add('hidden'); }
+
+// Detectores de cambios para habilitar guardado sólo cuando corresponde.
+document.addEventListener('DOMContentLoaded', () => {
+  snapshotCargaInicial = snapshotCarga_();
+  actualizarBotonGuardarCarga_();
+  const formCarga = document.getElementById('form-carga');
+  if (formCarga) {
+    formCarga.addEventListener('input', actualizarBotonGuardarCarga_);
+    formCarga.addEventListener('change', actualizarBotonGuardarCarga_);
+  }
+  ['edit-nombre','edit-direccion','edit-observaciones'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.addEventListener('input', actualizarBotonGuardarBasico_); el.addEventListener('change', actualizarBotonGuardarBasico_); }
+  });
+  const estado = document.getElementById('edit-estado');
+  if (estado) estado.addEventListener('change', actualizarBotonGuardarEstado_);
+  const formAv = document.getElementById('form-avanzado');
+  if (formAv) {
+    formAv.addEventListener('input', actualizarBotonGuardarAvanzado_);
+    formAv.addEventListener('change', actualizarBotonGuardarAvanzado_);
+  }
+});
 </script>
 </body>
 </html>
