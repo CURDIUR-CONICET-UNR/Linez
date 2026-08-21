@@ -948,6 +948,56 @@ function abrirFicha(id, editable) {
 
 }
 
+// Refresca la ficha que ya está abierta con la última versión de los datos
+// sin cerrar las ventanas de edición. Así, al guardar en edición básica o
+// avanzada, al volver a la ficha general se ven los cambios inmediatamente.
+function refrescarFichaAbierta_(idRegistro) {
+  const id = idRegistro || fichaActual?.id;
+  if (!id) return;
+  const registro = TODOS_LOS_REGISTROS.find(r => r.id === id);
+  if (!registro) return;
+
+  fichaActual = registro;
+  geoBasicoEdicion = {
+    provincia: registro.provincia || '',
+    departamento: registro.departamento || '',
+    localidad: registro.localidad || ''
+  };
+
+  document.getElementById('ficha-id').textContent = registro.id;
+  document.getElementById('ficha-titulo').textContent = registro.nombreReferencia || '(sin nombre)';
+
+  const badge = document.getElementById('ficha-categoria-badge');
+  if (badge) {
+    const esEstacion = registro.categoria === 'Estación ferroviaria';
+    badge.textContent = registro.categoria || '-';
+    badge.className = 'inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold mb-1 ' +
+      (esEstacion ? 'bg-linez-rust/15 text-linez-rustDark' : 'bg-linez-rail/15 text-linez-railDark');
+  }
+
+  document.getElementById('ficha-direccion').textContent = registro.direccion || '(sin dato)';
+  document.getElementById('ficha-coords').textContent =
+    (isNaN(registro.lat) ? '-' : registro.lat.toFixed(6)) + ', ' +
+    (isNaN(registro.lng) ? '-' : registro.lng.toFixed(6));
+  document.getElementById('ficha-provincia').textContent = registro.provincia || '(sin dato)';
+  document.getElementById('ficha-departamento').textContent = registro.departamento || '(sin dato)';
+  document.getElementById('ficha-localidad').textContent = registro.localidad || '(sin dato)';
+  document.getElementById('ficha-observaciones').textContent = registro.observaciones || '(sin observaciones)';
+
+  renderFotoBasicaFicha_();
+  renderFichaAvanzado(registro.avanzado);
+
+  // Si el usuario es ADMIN, reflejar también el estado actualizado en la ficha.
+  if (USUARIO_ACTUAL && USUARIO_ACTUAL.accessType === 'ADMIN') {
+    const estado = document.getElementById('edit-estado');
+    if (estado) {
+      estado.value = registro.estado || 'Pendiente';
+      estadoInicialPublicacion = estado.value;
+      actualizarBotonGuardarEstado_();
+    }
+  }
+}
+
 function abrirEdicionBasica() {
   if (!fichaActual) return;
   fotoEdicionBase64 = null;
@@ -1667,6 +1717,7 @@ async function guardarEdicionBasica(opciones = {}) {
     await cargarDatos();
     const actualizado = TODOS_LOS_REGISTROS.find(r => r.id === payload.id);
     if (actualizado) fichaActual = actualizado;
+    refrescarFichaAbierta_(payload.id);
     renderFotoEdicionBasica_();
     snapshotBasicoInicial = snapshotBasico_();
     actualizarBotonGuardarBasico_();
@@ -1890,6 +1941,7 @@ async function guardarRegistroAvanzado(evento, opciones = {}) {
     await cargarDatos();
     const actualizado = TODOS_LOS_REGISTROS.find(r => r.id === payload.id);
     if (actualizado) fichaActual = actualizado;
+    refrescarFichaAbierta_(payload.id);
     const avNuevo = (actualizado && actualizado.avanzado) || {};
     avanzadoImagenesExistentes = {
       fotoAntigua: (avNuevo.fotoAntigua || []).slice(), fotoActual: (avNuevo.fotoActual || []).slice(),
