@@ -355,6 +355,7 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
     <button class="tab-btn active px-4 py-2 rounded-lg text-sm font-semibold border border-linez-ink/20" data-tab="mapa" onclick="cambiarTab('mapa', this)">Mapa</button>
     <button class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold border border-linez-ink/20" data-tab="cargar" onclick="cambiarTab('cargar', this)">Cargar nuevo registro</button>
     <button id="tab-btn-listado" class="hidden tab-btn px-4 py-2 rounded-lg text-sm font-semibold border border-linez-ink/20" data-tab="listado" onclick="cambiarTab('listado', this)">Listado</button>
+    <button id="tab-btn-usuarios" class="hidden tab-btn px-4 py-2 rounded-lg text-sm font-semibold border border-linez-ink/20" data-tab="usuarios" onclick="cambiarTab('usuarios', this)">Gestión de usuarios</button>
   </div>
 
   <div id="filtros-usuario-panel" class="bg-white p-3 sm:p-4 rounded-2xl border border-linez-ink/10 shadow-sm">
@@ -520,6 +521,42 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
       </table>
     </div>
   </section>
+
+  <!-- ---------- TAB: GESTIÓN DE USUARIOS (solo ADMIN) ---------- -->
+  <section id="panel-usuarios" class="hidden bg-white rounded-2xl border border-linez-ink/10 shadow-sm p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+      <div>
+        <h3 class="font-display text-xl font-bold text-linez-ink">Gestión de usuarios</h3>
+        <p class="text-xs text-linez-ink/55 mt-1">Administración de solicitudes, credenciales y roles registrados en la hoja <strong>Usuario</strong>.</p>
+      </div>
+      <button type="button" onclick="cargarGestionUsuarios_(true)" class="px-3 py-2 rounded-lg border border-linez-ink/20 text-xs font-semibold hover:bg-linez-cream">Actualizar</button>
+    </div>
+
+    <div id="resumen-usuarios-admin" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4"></div>
+
+    <div class="mb-3">
+      <label class="block text-[11px] font-semibold text-linez-ink/60 mb-1">Buscar usuario</label>
+      <input id="buscar-usuarios-admin" type="text" oninput="renderGestionUsuarios_()" placeholder="Nombre, apellido, usuario o correo…" class="w-full sm:max-w-md border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-linez-ink/10">
+      <table class="w-full text-xs sm:text-sm min-w-[860px]">
+        <thead class="text-left text-linez-ink/60 bg-linez-cream border-b border-linez-ink/10">
+          <tr>
+            <th class="py-2.5 px-3">Nombre</th>
+            <th class="py-2.5 px-3">Usuario</th>
+            <th class="py-2.5 px-3">Correo</th>
+            <th class="py-2.5 px-3">Teléfono</th>
+            <th class="py-2.5 px-3">Solicitud</th>
+            <th class="py-2.5 px-3">Rol asignado</th>
+            <th class="py-2.5 px-3 text-right">Acción</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-usuarios-admin"></tbody>
+      </table>
+    </div>
+    <p id="estado-usuarios-admin" class="text-xs text-linez-ink/50 mt-3"></p>
+
 </main>
 
 <!-- ============================================================= -->
@@ -727,6 +764,70 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
 </div>
 
 <!-- ============================================================= -->
+<!-- MODAL EDICIÓN DE USUARIO (solo ADMIN) -->
+<!-- ============================================================= -->
+<div id="modal-editar-usuario" class="hidden fixed inset-0 bg-linez-ink/70 backdrop-blur-sm flex items-center justify-center z-[1080] p-3 sm:p-4 overflow-y-auto">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl my-6 p-5 sm:p-7 max-h-[92vh] overflow-y-auto">
+    <div class="flex justify-between items-start gap-3 mb-4">
+      <div>
+        <p class="text-xs text-linez-ink/50 mb-1">Gestión de usuarios</p>
+        <h3 class="font-display text-xl font-bold">Editar usuario</h3>
+      </div>
+      <button type="button" onclick="cerrarEdicionUsuario_()" class="text-linez-ink/40 hover:text-linez-ink text-xl leading-none">✕</button>
+    </div>
+
+    <input id="usuario-original-admin" type="hidden">
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Nombre</label><input id="admin-user-nombre" type="text" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Apellido</label><input id="admin-user-apellido" type="text" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Teléfono</label><input id="admin-user-telefono" type="text" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Correo electrónico</label><input id="admin-user-mail" type="email" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Usuario</label><input id="admin-user-usuario" type="text" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+      <div><label class="block text-xs font-semibold text-linez-ink/70 mb-1">Solicitud</label><input id="admin-user-solicitud" type="text" oninput="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm"></div>
+
+      <div class="sm:col-span-2 rounded-xl border border-linez-ink/10 bg-linez-cream/50 p-3">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-semibold text-linez-ink/70 mb-1">Nueva contraseña</label>
+            <input id="admin-user-clave" type="text" oninput="actualizarEstadoEdicionUsuario_()" placeholder="Dejar en blanco para conservar la actual" autocomplete="new-password" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm bg-white">
+          </div>
+          <button type="button" onclick="generarClaveUsuario_()" class="px-3 py-2 rounded-lg border border-linez-ink/20 text-xs font-semibold hover:bg-white">Generar contraseña</button>
+        </div>
+        <p id="admin-user-clave-estado" class="text-[11px] text-linez-ink/50 mt-1"></p>
+      </div>
+
+      <div class="sm:col-span-2">
+        <label class="block text-xs font-semibold text-linez-ink/70 mb-1">Rol asignado</label>
+        <select id="admin-user-rol" onchange="actualizarEstadoEdicionUsuario_()" class="w-full border border-linez-ink/20 rounded-lg px-3 py-2 text-sm">
+          <option value="">Sin asignar</option>
+          <option value="GENERAL">GENERAL</option>
+          <option value="ADMIN">ADMIN</option>
+          <option value="RECHAZADO">RECHAZADO</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-2 rounded-xl border border-linez-rail/20 bg-linez-rail/5 p-3">
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input id="admin-user-enviar-mail" type="checkbox" onchange="actualizarEstadoEdicionUsuario_()" class="mt-0.5 w-4 h-4 accent-linez-rail">
+          <span>
+            <span class="block text-sm font-semibold text-linez-ink">Enviar notificación por correo al guardar</span>
+            <span id="admin-user-mail-ayuda" class="block text-[11px] text-linez-ink/55 mt-0.5">Seleccione un rol y complete un correo válido para habilitar esta opción.</span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <div id="admin-user-error" class="hidden mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"></div>
+
+    <div class="flex flex-wrap justify-end gap-2 mt-5">
+      <button type="button" onclick="cerrarEdicionUsuario_()" class="px-4 py-2 rounded-lg border border-linez-ink/20 text-sm">Cerrar</button>
+      <button type="button" id="btn-guardar-usuario-admin" onclick="guardarUsuarioAdmin_()" disabled class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold hover:bg-linez-railDark">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================= -->
 <!-- MODAL ALERTA / CONFIRMACIÓN -->
 <!-- ============================================================= -->
 <div id="modal-alerta" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-[1090] p-4">
@@ -819,6 +920,9 @@ let estadoInicialPublicacion = '';
 let snapshotBasicoInicial = '';
 let snapshotAvanzadoInicial = '';
 let snapshotCargaInicial = '';
+let USUARIOS_ADMIN = [];
+let usuarioAdminEditando_ = null;
+let snapshotUsuarioAdminInicial_ = '';
 let cambiosGuardadosBasicoAdmin_ = false;
 let cambiosGuardadosAvanzadoAdmin_ = false;
 let cierreAprobacionPendiente_ = null;
@@ -859,6 +963,8 @@ function aplicarEstadoSesion() {
     document.getElementById('nav-usuario').textContent = `${USUARIO_ACTUAL.nombre || USUARIO_ACTUAL.usuario} · ${USUARIO_ACTUAL.accessType}`;
     document.getElementById('tab-btn-listado').classList.remove('hidden');
     const esAdmin = USUARIO_ACTUAL.accessType === 'ADMIN';
+    const tabUsuarios = document.getElementById('tab-btn-usuarios');
+    if (tabUsuarios) tabUsuarios.classList.toggle('hidden', !esAdmin);
     document.getElementById('titulo-panel-mapa').textContent = esAdmin ? 'Todos los registros' : 'Mis registros';
     document.getElementById('titulo-panel-listado').textContent = esAdmin ? 'Todos los registros' : 'Mis registros';
   }
@@ -2179,6 +2285,200 @@ function renderConteoEstadosUsuario_(registros = null) {
 }
 
 /* ---------------------------------------------------------------
+   Gestión de usuarios (solo ADMIN)
+--------------------------------------------------------------- */
+function badgeRolUsuario_(rol) {
+  const r = String(rol || '').toUpperCase();
+  if (r === 'ADMIN') return '<span class="px-2 py-1 rounded-full bg-linez-ink text-white text-[10px] font-bold">ADMIN</span>';
+  if (r === 'GENERAL') return '<span class="px-2 py-1 rounded-full bg-linez-rail/15 text-linez-railDark text-[10px] font-bold">GENERAL</span>';
+  if (r === 'RECHAZADO') return '<span class="px-2 py-1 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">RECHAZADO</span>';
+  return '<span class="px-2 py-1 rounded-full bg-linez-rust/20 text-linez-ink text-[10px] font-bold">SIN ASIGNAR</span>';
+}
+
+async function cargarGestionUsuarios_(forzar = false) {
+  if (!USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return;
+  const estado = document.getElementById('estado-usuarios-admin');
+  if (estado) estado.textContent = 'Cargando usuarios…';
+
+  if (USUARIOS_ADMIN.length && !forzar) {
+    renderGestionUsuarios_();
+    if (estado) estado.textContent = `${USUARIOS_ADMIN.length} usuarios registrados.`;
+    return;
+  }
+
+  try {
+    const res = await fetch(WEB_APP_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action:'getUsers', usuarioAdmin:USUARIO_ACTUAL.usuario, accessType:USUARIO_ACTUAL.accessType })
+    }).then(r => r.json());
+    if (res.status !== 'success') throw new Error(res.message || 'No se pudieron cargar los usuarios.');
+    USUARIOS_ADMIN = res.usuarios || [];
+    renderGestionUsuarios_();
+    if (estado) estado.textContent = `${USUARIOS_ADMIN.length} usuario${USUARIOS_ADMIN.length === 1 ? '' : 's'} registrado${USUARIOS_ADMIN.length === 1 ? '' : 's'}.`;
+  } catch (err) {
+    if (estado) estado.textContent = 'Error: ' + err.message;
+  }
+}
+
+function renderResumenUsuarios_() {
+  const cont = document.getElementById('resumen-usuarios-admin');
+  if (!cont) return;
+  const contar = rol => USUARIOS_ADMIN.filter(u => String(u.tipoAcceso || '').toUpperCase() === rol).length;
+  const sinAsignar = USUARIOS_ADMIN.filter(u => !String(u.tipoAcceso || '').trim()).length;
+  cont.innerHTML = `
+    <div class="rounded-xl bg-linez-ink text-white p-3"><div class="text-[10px] uppercase tracking-wide opacity-70">ADMIN</div><div class="text-2xl font-bold">${contar('ADMIN')}</div></div>
+    <div class="rounded-xl bg-linez-rail/10 border border-linez-rail/20 p-3"><div class="text-[10px] uppercase tracking-wide text-linez-railDark">GENERAL</div><div class="text-2xl font-bold">${contar('GENERAL')}</div></div>
+    <div class="rounded-xl bg-red-50 border border-red-100 p-3"><div class="text-[10px] uppercase tracking-wide text-red-700">RECHAZADOS</div><div class="text-2xl font-bold text-red-700">${contar('RECHAZADO')}</div></div>
+    <div class="rounded-xl bg-linez-rust/10 border border-linez-rust/20 p-3"><div class="text-[10px] uppercase tracking-wide text-linez-rustDark">SIN ASIGNAR</div><div class="text-2xl font-bold">${sinAsignar}</div></div>`;
+}
+
+function renderGestionUsuarios_() {
+  const tbody = document.getElementById('tabla-usuarios-admin');
+  if (!tbody) return;
+  renderResumenUsuarios_();
+  const q = (document.getElementById('buscar-usuarios-admin')?.value || '').trim().toLowerCase();
+  const lista = USUARIOS_ADMIN.filter(u => !q || [u.nombre,u.apellido,u.usuario,u.mail,u.telefono,u.solicitud,u.tipoAcceso].some(v => String(v || '').toLowerCase().includes(q)));
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="py-5 px-3 text-center text-linez-ink/40">No hay usuarios que coincidan con la búsqueda.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = lista.map(u => `
+    <tr class="border-b border-linez-ink/5 hover:bg-linez-cream/50">
+      <td class="py-2.5 px-3"><div class="font-semibold">${escapeHtml((u.nombre || '') + ' ' + (u.apellido || ''))}</div></td>
+      <td class="py-2.5 px-3 font-mono text-[11px]">${escapeHtml(u.usuario || '')}</td>
+      <td class="py-2.5 px-3">${escapeHtml(u.mail || '—')}</td>
+      <td class="py-2.5 px-3">${escapeHtml(u.telefono || '—')}</td>
+      <td class="py-2.5 px-3">${escapeHtml(u.solicitud || '—')}</td>
+      <td class="py-2.5 px-3">${badgeRolUsuario_(u.tipoAcceso)}</td>
+      <td class="py-2.5 px-3 text-right"><button type="button" data-user="${escapeHtml(u.usuario || '')}" onclick="abrirEdicionUsuario_(this.dataset.user)" class="px-3 py-1.5 rounded-lg border border-linez-ink/20 text-xs font-semibold hover:bg-white">Editar</button></td>
+    </tr>`).join('');
+}
+
+function usuarioAdminPorNombre_(usuario) {
+  return USUARIOS_ADMIN.find(u => String(u.usuario || '').toLowerCase() === String(usuario || '').toLowerCase()) || null;
+}
+
+function snapshotUsuarioAdmin_() {
+  return JSON.stringify({
+    nombre:document.getElementById('admin-user-nombre')?.value || '',
+    apellido:document.getElementById('admin-user-apellido')?.value || '',
+    telefono:document.getElementById('admin-user-telefono')?.value || '',
+    mail:document.getElementById('admin-user-mail')?.value || '',
+    usuario:document.getElementById('admin-user-usuario')?.value || '',
+    solicitud:document.getElementById('admin-user-solicitud')?.value || '',
+    clave:document.getElementById('admin-user-clave')?.value || '',
+    rol:document.getElementById('admin-user-rol')?.value || '',
+    enviarMail:!!document.getElementById('admin-user-enviar-mail')?.checked
+  });
+}
+
+function abrirEdicionUsuario_(usuario) {
+  if (!USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return;
+  const u = usuarioAdminPorNombre_(usuario);
+  if (!u) return;
+  usuarioAdminEditando_ = u;
+  document.getElementById('usuario-original-admin').value = u.usuario || '';
+  document.getElementById('admin-user-nombre').value = u.nombre || '';
+  document.getElementById('admin-user-apellido').value = u.apellido || '';
+  document.getElementById('admin-user-telefono').value = u.telefono || '';
+  document.getElementById('admin-user-mail').value = u.mail || '';
+  document.getElementById('admin-user-usuario').value = u.usuario || '';
+  document.getElementById('admin-user-solicitud').value = u.solicitud || '';
+  document.getElementById('admin-user-clave').value = '';
+  document.getElementById('admin-user-rol').value = u.tipoAcceso || '';
+  document.getElementById('admin-user-enviar-mail').checked = false;
+  document.getElementById('admin-user-error').classList.add('hidden');
+  document.getElementById('admin-user-clave-estado').textContent = u.tieneClave
+    ? 'El usuario ya tiene una contraseña asignada. Deje este campo vacío para conservarla.'
+    : 'Este usuario todavía no tiene contraseña asignada.';
+  document.getElementById('modal-editar-usuario').classList.remove('hidden');
+  setTimeout(() => {
+    snapshotUsuarioAdminInicial_ = snapshotUsuarioAdmin_();
+    actualizarEstadoEdicionUsuario_();
+  }, 0);
+}
+
+function cerrarEdicionUsuario_() {
+  document.getElementById('modal-editar-usuario').classList.add('hidden');
+  usuarioAdminEditando_ = null;
+  snapshotUsuarioAdminInicial_ = '';
+}
+
+function generarClaveUsuario_() {
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789#@';
+  let clave='';
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr=new Uint32Array(12); window.crypto.getRandomValues(arr);
+    for (let i=0;i<arr.length;i++) clave+=chars[arr[i]%chars.length];
+  } else {
+    for (let i=0;i<12;i++) clave+=chars[Math.floor(Math.random()*chars.length)];
+  }
+  document.getElementById('admin-user-clave').value=clave;
+  actualizarEstadoEdicionUsuario_();
+}
+
+function mailUsuarioValido_() {
+  const mail=(document.getElementById('admin-user-mail')?.value || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail);
+}
+
+function actualizarEstadoEdicionUsuario_() {
+  const rol=document.getElementById('admin-user-rol')?.value || '';
+  const check=document.getElementById('admin-user-enviar-mail');
+  const ayuda=document.getElementById('admin-user-mail-ayuda');
+  const habilitar=['ADMIN','GENERAL','RECHAZADO'].includes(rol) && mailUsuarioValido_();
+  if (check) { check.disabled=!habilitar; if (!habilitar) check.checked=false; }
+  if (ayuda) {
+    if (!rol) ayuda.textContent='Seleccione un rol para habilitar la notificación.';
+    else if (!mailUsuarioValido_()) ayuda.textContent='Complete un correo electrónico válido para habilitar la notificación.';
+    else if (rol==='RECHAZADO') ayuda.textContent='Se enviará una notificación formal informando el rechazo de la solicitud.';
+    else ayuda.textContent='Se enviará una notificación formal con usuario, contraseña vigente y rol asignado.';
+  }
+  const btn=document.getElementById('btn-guardar-usuario-admin');
+  if (btn && btn.dataset.guardando !== '1') btn.disabled=!snapshotUsuarioAdminInicial_ || snapshotUsuarioAdmin_()===snapshotUsuarioAdminInicial_;
+}
+
+async function guardarUsuarioAdmin_() {
+  if (!usuarioAdminEditando_ || !USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return;
+  const btn=document.getElementById('btn-guardar-usuario-admin');
+  if (!iniciarGuardadoBoton_(btn)) return;
+  const error=document.getElementById('admin-user-error');
+  error.classList.add('hidden');
+
+  const payload={
+    action:'updateUser',
+    usuarioAdmin:USUARIO_ACTUAL.usuario,
+    accessType:USUARIO_ACTUAL.accessType,
+    usuarioOriginal:document.getElementById('usuario-original-admin').value,
+    nombre:document.getElementById('admin-user-nombre').value.trim(),
+    apellido:document.getElementById('admin-user-apellido').value.trim(),
+    telefono:document.getElementById('admin-user-telefono').value.trim(),
+    mail:document.getElementById('admin-user-mail').value.trim(),
+    usuario:document.getElementById('admin-user-usuario').value.trim(),
+    solicitud:document.getElementById('admin-user-solicitud').value.trim(),
+    clave:document.getElementById('admin-user-clave').value,
+    tipoAcceso:document.getElementById('admin-user-rol').value,
+    enviarMail:!!document.getElementById('admin-user-enviar-mail').checked
+  };
+
+  try {
+    if (!payload.usuario) throw new Error('El campo Usuario no puede quedar vacío.');
+    if (payload.mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.mail)) throw new Error('Ingrese un correo electrónico válido.');
+    const res=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(payload)}).then(r=>r.json());
+    if (res.status!=='success') throw new Error(res.message || 'No se pudo guardar el usuario.');
+    await cargarGestionUsuarios_(true);
+    cerrarEdicionUsuario_();
+    mostrarAlerta(res.mailEnviado ? 'Usuario actualizado y correo enviado correctamente.' : 'Usuario actualizado correctamente.');
+  } catch (err) {
+    error.textContent=err.message;
+    error.classList.remove('hidden');
+  } finally {
+    finalizarGuardadoBoton_(btn,false);
+    actualizarEstadoEdicionUsuario_();
+  }
+}
+
+/* ---------------------------------------------------------------
    Tabs de la vista de edición
 --------------------------------------------------------------- */
 function cambiarTab(tab, btn) {
@@ -2187,11 +2487,13 @@ function cambiarTab(tab, btn) {
   document.getElementById('panel-cargar').classList.toggle('hidden', tab !== 'cargar');
   document.getElementById('panel-mapa').classList.toggle('hidden', tab !== 'mapa');
   document.getElementById('panel-listado').classList.toggle('hidden', tab !== 'listado');
-  document.getElementById('filtros-usuario-panel').classList.toggle('hidden', tab === 'cargar');
+  document.getElementById('panel-usuarios').classList.toggle('hidden', tab !== 'usuarios');
+  document.getElementById('filtros-usuario-panel').classList.toggle('hidden', tab === 'cargar' || tab === 'usuarios');
 
   if (tab === 'cargar') setTimeout(() => { inicializarMapaCarga(); mapCarga.invalidateSize(); }, 100);
   if (tab === 'mapa') setTimeout(() => { inicializarMapaMios(); mapMios.invalidateSize(); renderMiosMap(); }, 100);
   if (tab === 'listado') renderListadoUsuario();
+  if (tab === 'usuarios') cargarGestionUsuarios_();
 }
 
 function snapshotCarga_() {
