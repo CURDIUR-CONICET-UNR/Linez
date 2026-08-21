@@ -672,7 +672,7 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.15); }
     <div class="flex flex-wrap justify-end gap-2">
       <button type="button" onclick="cancelarCierreConCambios_()" class="px-4 py-2 rounded-lg border border-linez-ink/20 text-sm">Seguir editando</button>
       <button type="button" onclick="salirSinGuardar_()" class="px-4 py-2 rounded-lg border border-red-300 text-red-700 text-sm">Salir sin guardar</button>
-      <button type="button" onclick="guardarYCerrar_()" class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold">Guardar y cerrar</button>
+      <button type="button" id="btn-guardar-cerrar" onclick="guardarYCerrar_()" class="px-4 py-2 rounded-lg bg-linez-rail text-white text-sm font-semibold">Guardar y cerrar</button>
     </div>
   </div>
 </div>
@@ -1626,8 +1626,7 @@ function guardarRegistroBasico(evento) {
   evento.preventDefault();
   if (!markerCarga) { mostrarAlerta('Marcá la ubicación en el mapa antes de guardar.'); return; }
   const boton = document.getElementById('btn-guardar-carga');
-  boton.disabled = true;
-  boton.textContent = 'Guardando…';
+  if (!iniciarGuardadoBoton_(boton)) return;
 
   const payload = {
     categoria: document.getElementById('carga-categoria').value,
@@ -1645,9 +1644,7 @@ function guardarRegistroBasico(evento) {
 
   fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(payload) })
     .then(r => r.json())
-    .then(res => {
-      boton.disabled = false;
-      boton.textContent = 'Guardar registro';
+    .then(async res => {
       if (res.status === 'success') {
         mostrarAlerta('Registro guardado correctamente (ID ' + res.id + ').');
         document.getElementById('form-carga').reset();
@@ -1662,12 +1659,19 @@ function guardarRegistroBasico(evento) {
         document.getElementById('estado-geocodificacion-carga').textContent = 'Escribí una dirección y presioná Enter o "Ubicar dirección". También podés marcar el punto directamente en el mapa.';
         document.getElementById('estado-geocodificacion-carga').classList.remove('text-linez-black');
         document.getElementById('precision-ubicacion-carga').textContent = 'También podés tocar el mapa o arrastrar el marcador.';
-        cargarDatos();
+        await cargarDatos();
+        finalizarGuardadoBoton_(boton, true);
       } else {
         mostrarAlerta('Error: ' + res.message);
+        finalizarGuardadoBoton_(boton, false);
+        actualizarBotonGuardarCarga_();
       }
     })
-    .catch(err => { boton.disabled = false; boton.textContent = 'Guardar registro'; mostrarAlerta('Error de red: ' + err.message); });
+    .catch(err => {
+      mostrarAlerta('Error de red: ' + err.message);
+      finalizarGuardadoBoton_(boton, false);
+      actualizarBotonGuardarCarga_();
+    });
 }
 
 /* ---------------------------------------------------------------
@@ -1813,6 +1817,27 @@ function actualizarBotonGuardarCarga_() {
 }
 
 /* ---------------------------------------------------------------
+   Estado visual de guardado: evita dobles envíos
+--------------------------------------------------------------- */
+function iniciarGuardadoBoton_(boton, texto = 'Guardando…') {
+  if (!boton || boton.dataset.guardando === '1') return false;
+  boton.dataset.guardando = '1';
+  boton.dataset.textoOriginal = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = texto;
+  boton.setAttribute('aria-busy', 'true');
+  return true;
+}
+
+function finalizarGuardadoBoton_(boton, mantenerDeshabilitado = false) {
+  if (!boton) return;
+  boton.textContent = boton.dataset.textoOriginal || boton.textContent;
+  boton.dataset.guardando = '0';
+  boton.removeAttribute('aria-busy');
+  boton.disabled = !!mantenerDeshabilitado;
+}
+
+/* ---------------------------------------------------------------
    Control de cambios: botones Guardar
 --------------------------------------------------------------- */
 function snapshotBasico_() {
@@ -1833,12 +1858,12 @@ function snapshotBasico_() {
 }
 function actualizarBotonGuardarBasico_() {
   const b = document.getElementById('btn-guardar-basico');
-  if (b) b.disabled = !snapshotBasicoInicial || snapshotBasico_() === snapshotBasicoInicial;
+  if (b && b.dataset.guardando !== '1') b.disabled = !snapshotBasicoInicial || snapshotBasico_() === snapshotBasicoInicial;
 }
 function actualizarBotonGuardarEstado_() {
   const b = document.getElementById('btn-guardar-estado');
   const valor = document.getElementById('edit-estado')?.value || '';
-  if (b) b.disabled = !estadoInicialPublicacion || valor === estadoInicialPublicacion;
+  if (b && b.dataset.guardando !== '1') b.disabled = !estadoInicialPublicacion || valor === estadoInicialPublicacion;
 }
 function snapshotAvanzado_() {
   const ids = ['av-nombreOriginal','av-nombreActual','av-fechaCreacion','av-fechaConstruccion','av-cue','av-cui','av-emplazamiento','av-tipoEdificio','av-estadoEdificio','av-usoActual','av-categoriaUso','av-fechasAmpliacion','av-localesAnteriores','av-archivosInformacion','av-fuentesConsultadas','av-otrasFuentes','av-informante'];
@@ -1849,7 +1874,7 @@ function snapshotAvanzado_() {
 }
 function actualizarBotonGuardarAvanzado_() {
   const b = document.getElementById('btn-guardar-avanzado');
-  if (b) b.disabled = !snapshotAvanzadoInicial || snapshotAvanzado_() === snapshotAvanzadoInicial;
+  if (b && b.dataset.guardando !== '1') b.disabled = !snapshotAvanzadoInicial || snapshotAvanzado_() === snapshotAvanzadoInicial;
 }
 
 /* ---------------------------------------------------------------
@@ -1857,6 +1882,9 @@ function actualizarBotonGuardarAvanzado_() {
 --------------------------------------------------------------- */
 async function guardarEdicionBasica(opciones = {}) {
   if (!fichaActual) return false;
+  const boton = document.getElementById('btn-guardar-basico');
+  if (!iniciarGuardadoBoton_(boton)) return false;
+  let guardadoCorrecto = false;
   const payload = {
     action: 'update', id: fichaActual.id,
     usuario: USUARIO_ACTUAL.usuario, accessType: USUARIO_ACTUAL.accessType,
@@ -1897,26 +1925,49 @@ async function guardarEdicionBasica(opciones = {}) {
     snapshotBasicoInicial = snapshotBasico_();
     actualizarBotonGuardarBasico_();
     if (!opciones.silencioso) mostrarAlerta('Cambios guardados. Puede continuar editando.');
+    guardadoCorrecto = true;
     return true;
   } catch (err) {
     mostrarAlerta('Error de red: ' + err.message);
     return false;
+  } finally {
+    finalizarGuardadoBoton_(boton, guardadoCorrecto);
+    actualizarBotonGuardarBasico_();
   }
 }
 
-function guardarEstadoPublicacion() {
-  if (!fichaActual || !USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return;
-  const payload = { action:'update', id:fichaActual.id, usuario:USUARIO_ACTUAL.usuario, accessType:USUARIO_ACTUAL.accessType, estado:document.getElementById('edit-estado').value };
-  fetch(WEB_APP_URL, { method:'POST', body:JSON.stringify(payload) }).then(r=>r.json()).then(res=>{
-    if(res.status==='success'){
-      fichaActual.estado = document.getElementById('edit-estado').value;
-      estadoInicialPublicacion = fichaActual.estado;
-      actualizarBotonGuardarEstado_();
-      mostrarAlerta('Estado de publicación actualizado.');
-      cargarDatos();
+async function guardarEstadoPublicacion() {
+  if (!fichaActual || !USUARIO_ACTUAL || USUARIO_ACTUAL.accessType !== 'ADMIN') return false;
+  const boton = document.getElementById('btn-guardar-estado');
+  if (!iniciarGuardadoBoton_(boton)) return false;
+  let guardadoCorrecto = false;
+  const payload = {
+    action:'update',
+    id:fichaActual.id,
+    usuario:USUARIO_ACTUAL.usuario,
+    accessType:USUARIO_ACTUAL.accessType,
+    estado:document.getElementById('edit-estado').value
+  };
+  try {
+    const res = await fetch(WEB_APP_URL, { method:'POST', body:JSON.stringify(payload) }).then(r => r.json());
+    if (res.status !== 'success') {
+      mostrarAlerta('Error: ' + res.message);
+      return false;
     }
-    else mostrarAlerta('Error: '+res.message);
-  }).catch(err=>mostrarAlerta('Error de red: '+err.message));
+    fichaActual.estado = payload.estado;
+    estadoInicialPublicacion = fichaActual.estado;
+    await cargarDatos();
+    refrescarFichaAbierta_(payload.id);
+    mostrarAlerta('Estado de publicación actualizado.');
+    guardadoCorrecto = true;
+    return true;
+  } catch (err) {
+    mostrarAlerta('Error de red: ' + err.message);
+    return false;
+  } finally {
+    finalizarGuardadoBoton_(boton, guardadoCorrecto);
+    actualizarBotonGuardarEstado_();
+  }
 }
 
 function confirmarBaja() {
@@ -2078,6 +2129,9 @@ function cerrarFormularioAvanzado() {
 async function guardarRegistroAvanzado(evento, opciones = {}) {
   if (evento && evento.preventDefault) evento.preventDefault();
   if (!fichaActual) return false;
+  const boton = document.getElementById('btn-guardar-avanzado');
+  if (!iniciarGuardadoBoton_(boton)) return false;
+  let guardadoCorrecto = false;
 
   const payload = {
     action: 'updateAvanzado', id: fichaActual.id,
@@ -2127,10 +2181,14 @@ async function guardarRegistroAvanzado(evento, opciones = {}) {
     snapshotAvanzadoInicial = snapshotAvanzado_();
     actualizarBotonGuardarAvanzado_();
     if (!opciones.silencioso) mostrarAlerta('Ficha avanzada guardada. Puede continuar editando.');
+    guardadoCorrecto = true;
     return true;
   } catch (err) {
     mostrarAlerta('Error de red: ' + err.message);
     return false;
+  } finally {
+    finalizarGuardadoBoton_(boton, guardadoCorrecto);
+    actualizarBotonGuardarAvanzado_();
   }
 }
 
@@ -2195,6 +2253,8 @@ function salirSinGuardar_() {
 }
 async function guardarYCerrar_() {
   const tipo = cierrePendiente?.tipo;
+  const boton = document.getElementById('btn-guardar-cerrar');
+  if (!iniciarGuardadoBoton_(boton)) return;
   document.getElementById('modal-cambios-pendientes').classList.add('hidden');
   let ok = false;
   if (tipo === 'basico') ok = await guardarEdicionBasica({ silencioso:true });
@@ -2207,6 +2267,7 @@ async function guardarYCerrar_() {
   } else {
     document.getElementById('modal-cambios-pendientes').classList.remove('hidden');
   }
+  finalizarGuardadoBoton_(boton, false);
 }
 function intentarCerrarEdicionBasica() {
   const resumen = resumenCambiosBasico_();
