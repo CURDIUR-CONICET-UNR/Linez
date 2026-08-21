@@ -40,7 +40,10 @@
 </script>
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <style>
@@ -80,6 +83,43 @@
   .marker-escuela { background:#009FE3; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #0078AA66; }
   .marker-estacion { background:#FFC72C; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #003B5C66; }
   .marker-sistema-aprobado { background:#75787B; border:2px solid #FFFFFF; border-radius:50%; width:16px; height:16px; box-shadow:0 0 0 2px #003B5C66; }
+  /* Agrupamiento de puntos (MarkerCluster) con identidad CURDIUR */
+  .linez-cluster {
+    background: transparent !important;
+  }
+  .linez-cluster > div {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:50%;
+    background:#003B5C;
+    color:#FFFFFF;
+    border:3px solid #FFFFFF;
+    box-shadow:0 0 0 3px rgba(0,159,227,.35), 0 2px 8px rgba(0,59,92,.28);
+    font-family:'Montserrat',sans-serif;
+    font-weight:800;
+    line-height:1;
+  }
+  .linez-cluster-small > div {
+    width:36px;
+    height:36px;
+    font-size:12px;
+  }
+  .linez-cluster-medium > div {
+    width:46px;
+    height:46px;
+    font-size:13px;
+    background:#0078AA;
+  }
+  .linez-cluster-large > div {
+    width:58px;
+    height:58px;
+    font-size:14px;
+    background:#009FE3;
+    color:#003B5C;
+    border-color:#FFFFFF;
+    box-shadow:0 0 0 3px rgba(255,199,44,.55), 0 2px 9px rgba(0,59,92,.28);
+  }
 
   .tab-btn.active { background:#003B5C; color:#FFFFFF; }
   .tab-btn { transition: all .15s ease; }
@@ -719,6 +759,8 @@ let USUARIO_ACTUAL = null; // { usuario, nombre, apellido, accessType }
 let mapPublico, mapCarga, mapMios, mapEditFicha;
 let markerCarga, markerEditFicha;
 let capaMarkersPublico = [], capaMarkersMios = [];
+let clusterPublico = null;
+let clusterMios = null;
 let capaAprobadosCarga = null;
 let ultimaAlertaCercaniaCarga = '';
 let fichaActual = null; // registro abierto en el modal
@@ -844,6 +886,58 @@ function agregarControlDeCapas_(mapa) {
   return capaCalles;
 }
 
+function crearClusterLinez_() {
+  if (typeof L.markerClusterGroup !== 'function') return null;
+
+  return L.markerClusterGroup({
+    showCoverageOnHover: false,
+    spiderfyOnMaxZoom: true,
+    zoomToBoundsOnClick: true,
+    removeOutsideVisibleBounds: true,
+    maxClusterRadius: 48,
+    disableClusteringAtZoom: 18,
+    iconCreateFunction: function(cluster) {
+      const cantidad = cluster.getChildCount();
+      let clase = 'linez-cluster-small';
+      let size = 42;
+
+      if (cantidad >= 25) {
+        clase = 'linez-cluster-large';
+        size = 64;
+      } else if (cantidad >= 8) {
+        clase = 'linez-cluster-medium';
+        size = 52;
+      }
+
+      return L.divIcon({
+        html: `<div><span>${cantidad}</span></div>`,
+        className: `linez-cluster ${clase}`,
+        iconSize: L.point(size, size)
+      });
+    }
+  });
+}
+
+function limpiarGrupoMapa_(mapa, grupo, markers) {
+  if (grupo) {
+    grupo.clearLayers();
+  } else {
+    markers.forEach(m => {
+      if (mapa.hasLayer(m)) mapa.removeLayer(m);
+    });
+  }
+  markers.length = 0;
+}
+
+function agregarMarkerAgrupado_(mapa, grupo, marker, markers) {
+  if (grupo) {
+    grupo.addLayer(marker);
+  } else {
+    marker.addTo(mapa);
+  }
+  markers.push(marker);
+}
+
 function iconoPorCategoria(categoria) {
   const clase = categoria === 'Estación ferroviaria' ? 'marker-estacion' : 'marker-escuela';
   return L.divIcon({ className: '', html: `<div class="${clase}"></div>`, iconSize: [16, 16] });
@@ -863,6 +957,8 @@ function iconoRegistroSistemaAprobado_() {
 function inicializarMapaPublico() {
   mapPublico = L.map('map-publico').setView([-34.6, -60.9], 6);
   agregarControlDeCapas_(mapPublico);
+  clusterPublico = crearClusterLinez_();
+  if (clusterPublico) mapPublico.addLayer(clusterPublico);
 }
 
 // Solo los registros en estado "Aprobado" se muestran en el Mapa Público
@@ -894,16 +990,17 @@ function actualizarConteoPublico_(registros = registrosPublicosFiltrados_()) {
 }
 
 function renderPublicMap() {
-  capaMarkersPublico.forEach(m => mapPublico.removeLayer(m));
-  capaMarkersPublico = [];
+  if (!mapPublico) return;
+  limpiarGrupoMapa_(mapPublico, clusterPublico, capaMarkersPublico);
   const registros = registrosPublicosFiltrados_();
   actualizarConteoPublico_(registros);
+
   registros.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
-    const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapPublico);
+    const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) });
     marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
     marker.on('click', () => abrirFicha(r.id, false));
-    capaMarkersPublico.push(marker);
+    agregarMarkerAgrupado_(mapPublico, clusterPublico, marker, capaMarkersPublico);
   });
 }
 
@@ -1349,7 +1446,8 @@ function renderAprobadosCarga_() {
   if (!mapCarga) return;
 
   if (!capaAprobadosCarga) {
-    capaAprobadosCarga = L.layerGroup().addTo(mapCarga);
+    capaAprobadosCarga = crearClusterLinez_() || L.layerGroup();
+    capaAprobadosCarga.addTo(mapCarga);
   }
   capaAprobadosCarga.clearLayers();
 
@@ -1432,7 +1530,8 @@ function inicializarMapaCarga() {
   if (mapCarga) return;
   mapCarga = L.map('map-carga').setView([-34.6, -60.9], 6);
   agregarControlDeCapas_(mapCarga);
-  capaAprobadosCarga = L.layerGroup().addTo(mapCarga);
+  capaAprobadosCarga = crearClusterLinez_() || L.layerGroup();
+    capaAprobadosCarga.addTo(mapCarga);
   renderAprobadosCarga_();
   mapCarga.on('click', e => colocarMarcadorCarga(e.latlng.lat, e.latlng.lng, true));
 
@@ -1804,6 +1903,8 @@ function inicializarMapaMios() {
   if (mapMios) return;
   mapMios = L.map('map-mios').setView([-34.6, -60.9], 6);
   agregarControlDeCapas_(mapMios);
+  clusterMios = crearClusterLinez_();
+  if (clusterMios) mapMios.addLayer(clusterMios);
 }
 
 function registrosVisiblesParaUsuario() {
@@ -1814,8 +1915,7 @@ function registrosVisiblesParaUsuario() {
 
 function renderMiosMap() {
   if (!mapMios || !USUARIO_ACTUAL) return;
-  capaMarkersMios.forEach(m => mapMios.removeLayer(m));
-  capaMarkersMios = [];
+  limpiarGrupoMapa_(mapMios, clusterMios, capaMarkersMios);
 
   const esAdmin = USUARIO_ACTUAL.accessType === 'ADMIN';
   const usuarioActual = (USUARIO_ACTUAL.usuario || '').toLowerCase();
@@ -1825,10 +1925,10 @@ function renderMiosMap() {
     const registrosAdmin = TODOS_LOS_REGISTROS.filter(coincideFiltrosUsuario_);
     registrosAdmin.forEach(r => {
       if (isNaN(r.lat) || isNaN(r.lng)) return;
-      const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
+      const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) });
       marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
       marker.on('click', () => abrirFicha(r.id, true));
-      capaMarkersMios.push(marker);
+      agregarMarkerAgrupado_(mapMios, clusterMios, marker, capaMarkersMios);
     });
     const leyendaSistema = document.getElementById('leyenda-aprobados-sistema');
     if (leyendaSistema) leyendaSistema.classList.add('hidden');
@@ -1838,7 +1938,7 @@ function renderMiosMap() {
   const leyendaSistema = document.getElementById('leyenda-aprobados-sistema');
   if (leyendaSistema) leyendaSistema.classList.remove('hidden');
 
-  // Registros propios: se muestran con los colores habituales y son editables.
+  // Registros propios: colores habituales y capacidad de edición.
   const propios = TODOS_LOS_REGISTROS.filter(r =>
     (r.usuario || '').toLowerCase() === usuarioActual &&
     coincideFiltrosUsuario_(r)
@@ -1846,13 +1946,13 @@ function renderMiosMap() {
 
   propios.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
-    const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) }).addTo(mapMios);
+    const marker = L.marker([r.lat, r.lng], { icon: iconoPorCategoria(r.categoria) });
     marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
     marker.on('click', () => abrirFicha(r.id, true));
-    capaMarkersMios.push(marker);
+    agregarMarkerAgrupado_(mapMios, clusterMios, marker, capaMarkersMios);
   });
 
-  // Registros aprobados de otros usuarios: gris, solo lectura.
+  // Aprobados de otros usuarios: gris y solo lectura.
   const aprobadosSistema = TODOS_LOS_REGISTROS.filter(r =>
     r.estado === 'Aprobado' &&
     (r.usuario || '').toLowerCase() !== usuarioActual &&
@@ -1861,11 +1961,10 @@ function renderMiosMap() {
 
   aprobadosSistema.forEach(r => {
     if (isNaN(r.lat) || isNaN(r.lng)) return;
-    const marker = L.marker([r.lat, r.lng], { icon: iconoRegistroSistemaAprobado_() }).addTo(mapMios);
+    const marker = L.marker([r.lat, r.lng], { icon: iconoRegistroSistemaAprobado_() });
     marker.bindTooltip(etiquetaMapaRegistro_(r), { direction: 'top', offset: [0, -8], sticky: true });
-    // Igual que en el mapa público: clic abre ficha sin herramientas de edición.
     marker.on('click', () => abrirFicha(r.id, false));
-    capaMarkersMios.push(marker);
+    agregarMarkerAgrupado_(mapMios, clusterMios, marker, capaMarkersMios);
   });
 }
 
